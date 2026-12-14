@@ -1,0 +1,10 @@
+* text=auto
+*.png binary -delta
+*.ttf binary -delta
+*.bin binary -delta
+*.dll binary -delta
+*.icns binary -delta
+*.ico binary -delta
+*.blend binary -delta
+*.sh text eol=lf
+*.py text eol=lf

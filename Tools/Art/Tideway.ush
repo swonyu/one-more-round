@@ -1,0 +1,68 @@
+// Pigment arrives as display RGB so even very dark kit retains eight bits.
+// Texture pages use normalized tile coordinates with gutters on every mip.
+float kind = round(Tags.y);
+float layer = round(PageData.x);
+float polish = saturate(PageData.y);
+float glow = max(0., Tags.x);
+float3 base = pow(saturate(Pigment.rgb), 2.2);
+float2 micro = float2(0,0);
+float rough = saturate(.86 - .75*polish);
+float metal = 0;
+float rangeM = max(.15, CamRange * .01);
+float level = clamp(log2(max(.88, rangeM * .38)),0.,6.);
+float ao = 1.;
+if(kind >= 19.5) {
+    float2 cell = layer < .5 ? float2(0.,0.) : float2(fmod(layer-1.,4.)*.25, .5+floor((layer-1.)*.25)*.25);
+    float scale = layer < .5 ? .5 : .25;
+    float2 margin = float2(6./4096.,6./2048.);
+    float2 uv = cell + margin + saturate(Anchor)*(scale - 2.*margin);
+    float lod = clamp(log2(max(.75,rangeM * (layer < .5 ? 2.9 : 1.65))),0.,5.);
+    float3 head = Texture2DSampleLevel(Faces,FacesSampler,uv,lod).rgb;
+    float3 detail = Texture2DSampleLevel(Pores,PoresSampler,uv,lod).rgb;
+    if(kind < 20.5) {
+        base = head;
+        rough = saturate(detail.b*.90 + .015);
+        micro = (detail.rg-.5)*1.8;
+        ao = .96;
+    } else if (kind < 21.5) {
+        float shade = saturate(1.10-10*dot(head,float3(.27,.66,.07)));
+        base = lerp(base,head,shade*.37);
+        rough = .315 + .13*detail.b;
+        micro = (detail.rg-.5)*1.8;
+    } else {
+        base = lerp(base,head,.44);
+        rough = .165;
+    }
+} else {
+    float2 cell = float2(fmod(layer,4.),floor(layer*.25))*.25;
+    float2 uv = cell + (8.0+frac(Anchor)*1008.0)/4096.0;
+    float4 textile = Texture2DSampleLevel(Finish,FinishSampler,uv,level);
+    float3 relief = Texture2DSampleLevel(Relief,ReliefSampler,uv,level).rgb;
+    float strength=1.0;
+    if(kind==6||kind==7||kind==11) {
+        metal=kind==7?.90:lerp(.22,.92,polish);
+        strength=.72;
+    }
+    if(kind==8||kind==16) {
+        metal=.57;
+        strength=.14;
+        rough=kind==8?.105:.16;
+    }
+    if(kind==9||kind==19)strength=.68;
+    if(kind==14)strength=.42;
+    if(kind==17||layer>=14)strength=0;
+    float3 tint=clamp(1.+(textile.rgb*2.-1.)*strength,.18,2.0);
+    base *= tint*tint;
+    ao=lerp(1.,textile.a,.6*strength);
+    rough=lerp(rough,relief.b,(kind==14?.46:.37)*strength);
+    if(kind==14)rough=.395+(relief.b-.47)*.44;
+    micro = (relief.rg-.5)*1.65*strength;
+}
+float3 albedo = min(base,.91);
+GlossValue=clamp(rough,.09,.98);
+MetalValue=metal;
+TangentDetail=normalize(float3(micro,sqrt(saturate(1.-dot(micro,micro)))));
+Occluded=ao;
+Emission=albedo * glow;
+Tissue=albedo*float3(.63,.29,.21);
+return albedo;

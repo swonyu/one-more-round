@@ -1,0 +1,135 @@
+#include "RoundSession.h"
+#include "Misc/Paths.h"
+#include "HAL/FileManager.h"
+#include "UnrealClient.h"
+void FRoundSession::Exercise(siraj::Controls& Keys){
+#if !UE_BUILD_SHIPPING
+    using namespace siraj;
+    auto Shoot=[&](const TCHAR* Name){
+        FString Folder=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("RoundReview"));
+        IFileManager::Get().MakeDirectory(*Folder,true);
+        FString Path=Folder/(FString(Name)+TEXT(".png"));
+        FScreenshotRequest::RequestScreenshot(Path,false,false,false);
+        UE_LOG(LogTideway,Display,TEXT("Review image %s frame %d page %d"),Name,QAFrame,int(Story.page));
+    };
+    auto Tap=[&](uint32 Value){Keys.pressed|=Value;Keys.held|=Value;};
+    const int Frame=QAFrame++;
+    if(Scenario==TEXT("Pad")){
+        Keys.pad=true;Keys.playStation=true;
+        if(Frame==75)Shoot(TEXT("DualSense"));
+        if(Frame==90)Tap(South);
+        if(Frame==94)Tap(Accept);
+        if(Frame==134)Shoot(TEXT("Opponent"));
+        if(Frame==144)Tap(ReturnTo);
+        if(Frame==155)Tap(South);
+        if(Frame==162)Tap(Accept);
+        if(Frame==174)Tap(East);
+        if(Frame==207)Shoot(TEXT("FightKeys"));
+        if(Frame==222)Tap(ReturnTo);
+        if(Frame==230)Tap(South);
+        if(Frame==239)Tap(Accept);
+        if(Frame>=250&&Frame<=304&&(Frame-250)%6==0)Tap(South);
+        if(Frame==335)Shoot(TEXT("PadOptions"));
+        if(Frame==350)Story.startCareer();
+        if(Frame==444)Shoot(TEXT("Coach"));
+        if(Frame==451)Tap(ReturnTo);
+        if(Frame==464)Tap(ReturnTo);
+        if(Frame==555)Shoot(TEXT("FirstDay"));
+        if(Frame>=566)Story.leave=true;
+        return;
+    }
+    if(Scenario==TEXT("Title")){
+        if(Frame==82)Shoot(TEXT("Title"));
+        if(Frame>=93)Story.leave=true;return;
+    }
+    if(Scenario==TEXT("Flow")||Scenario==TEXT("SaveCareer")){
+        if(Frame==52)Shoot(TEXT("Title"));
+        if(Frame==64)Tap(Accept);
+        if(Frame==152)Shoot(TEXT("Opening"));
+        if(Frame==169)Tap(ReturnTo);
+        if(Frame==222)Shoot(TEXT("Morning"));
+        if(Frame==234)Tap(ReturnTo);
+        if(Frame==303)Shoot(TEXT("Gym"));
+        if(Frame==315)Tap(Quick1);
+        if(Story.page==Page::ClassSelect){
+            if(++QAWait==31)Shoot(TEXT("Class"));
+            if(QAWait==46){Tap(Accept);QAWait=0;}
+        }
+        if(Story.page==Page::Lesson){
+            if(++QAWait==172)Shoot(TEXT("Drill"));
+            if(!Story.drill.taken&&Story.drill.index<Story.drill.count&&Story.drill.timer>=Story.drill.center()-.015f)Tap(Story.drill.target());
+        }
+        if(Story.page==Page::Grade&&QAState==0){
+            QAState=1;QAWait=0;
+            UE_LOG(LogTideway,Display,TEXT("Review lesson result %d/%d stars %d"),Story.drill.right,Story.drill.count,Story.drill.stars);
+        }
+        if(QAState==1){
+            if(++QAWait==27)Shoot(TEXT("Grade"));
+            if(QAWait==39){Tap(Accept);QAState=2;QAWait=0;}
+        }else if(QAState==2){
+            if(++QAWait==5)Tap(Quick5);
+            if(Story.page==Page::Card){QAState=3;QAWait=0;}
+        }else if(QAState==3){
+            if(++QAWait==49)Shoot(TEXT("Poster"));
+            if(QAWait==62){Tap(Accept);QAState=4;QAWait=0;}
+        }else if(QAState==4){
+            if(++QAWait==52)Shoot(TEXT("Walkout"));
+            if(Story.page==Page::Ring){QAState=5;QAWait=0;}
+        }else if(QAState==5){
+            ++QAWait;
+            if(QAWait>29&&QAWait<70)Keys.held|=East;
+            if(QAWait>=69&&QAWait%23==0)Tap(QAWait%2?LightHit:Straight);
+            if(QAWait==79)Shoot(TEXT("Fight"));
+            if(QAWait==163)Shoot(TEXT("Exchange"));
+            if(QAWait==187)Tap(PauseGame);
+            if(QAWait==211)Shoot(TEXT("Pause"));
+            if(QAWait==225){
+                UE_LOG(LogTideway,Display,TEXT("Review route finished. Classes %d attacks %d"),Story.career.classes(),Story.bout.fighter[0].thrown);
+                Story.leave=true;
+            }
+        }
+        if(Frame>2350)Story.leave=true;
+        return;
+    }
+    if(Scenario==TEXT("SaveLoad")){
+        if(Frame==45){
+            UE_LOG(LogTideway,Display,TEXT("Review save class %d career %d"),Story.career.classes(),int(Story.career.has));
+            Shoot(TEXT("Continue"));
+        }
+        if(Frame>57)Story.leave=true;return;
+    }
+    if(Scenario==TEXT("UI")){
+        if(Frame==42)Tap(South);
+        if(Frame==48)Tap(Accept);
+        if(Frame==87)Shoot(TEXT("Exhibition"));
+        if(Frame==100)Tap(ReturnTo);
+        if(Frame==105||Frame==110)Tap(South);
+        if(Frame==117)Tap(Accept);
+        if(Frame==150)Shoot(TEXT("Guide"));
+        if(Frame==161)Tap(ReturnTo);
+        if(Frame==167)Tap(South);
+        if(Frame==172)Tap(Accept);
+        if(Frame==177)Tap(South);
+        if(Frame==211)Shoot(TEXT("Options"));
+        if(Frame>219)Story.leave=true;return;
+    }
+    if(Frame==1){
+        Story.exhibition=true;Story.exVenue=1;Story.exFoe=4;
+        if(Scenario==TEXT("Roof")){Story.exVenue=2;Story.exFoe=5;}
+        if(Scenario==TEXT("Arena")){Story.exVenue=3;Story.exFoe=1;}
+        if(Scenario==TEXT("Spar")){Story.exVenue=0;Story.exFoe=3;}
+        if(Scenario==TEXT("Portrait")||Scenario==TEXT("Gym")){
+            Story.startCareer();
+            if(Scenario==TEXT("Gym"))Story.enterGym(true);
+        } else Story.challenge();
+    }
+    if(Frame==62)Shoot(*Scenario);
+    if(Frame==81)Tap(Accept);
+    if(Frame>114&&Frame<158)Keys.held|=East;
+    if(Frame==159)Tap(Straight);
+    if(Frame==171)Shoot(*(Scenario+TEXT("B")));
+    if(Frame>185)Story.leave=true;
+#else
+    (void)Keys;
+#endif
+}

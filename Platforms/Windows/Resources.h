@@ -1,0 +1,15 @@
+#pragma once
+#define ROUND_ICON 101
+#define ROUND_PRESS 102
+#define ROUND_MOTION 103
+#define ROUND_TYPE 104
+#define ROUND_PHOTO 105
+#define ROUND_CAST 106
+#define ROUND_FACES 107
+#define ROUND_PORES 108
+#define ROUND_FINISH 109
+#define ROUND_RELIEF 110
+#define ROUND_SCENE 111
+#define ROUND_POST 112
+#define ROUND_UI 113
+#define ROUND_TROPHY 114
