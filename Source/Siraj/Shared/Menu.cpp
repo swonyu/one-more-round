@@ -26,7 +26,11 @@ Menu Game::menu()const{
             row(upgrades[i].name,owned?"Bought":cash(upgrades[i].price),!owned&&career.cash>=upgrades[i].price);
         }
         row("BACK TO THE GYM");break;
-    case Page::Card:row("TAKE THE FIGHT");row("STAY AT THE GYM");break;
+    case Page::Card:
+        row("TAKE THE FIGHT");
+        if(!outside)row("EXPLORE THE HARBOR");
+        row(outside?"BACK TO THE STREET":"STAY AT THE GYM");break;
+    case Page::Chart:case Page::Visit:return districtMenu();
     case Page::Break:row("NEXT ROUND");break;
     case Page::Verdict:
         if(exhibition){row("REMATCH");row("CHANGE OPPONENT");row("MAIN MENU");}
@@ -65,6 +69,7 @@ void Game::notify(std::string text,float duration){notice=std::move(text);toastT
 void Game::switchTo(Page next,int row){
     prior=page;page=next;age=0;selection=row;menuTween=.15f;hotspots.clear();
     if(next==Page::Title){
+        if(outside)leaveStreet();
         exhibition=false;trainingMode=false;
         if(worldLive){hall.fixed=Mesh{};motion.clear();hall.lights.clear();hall.solids.clear();worldLive=false;++worldVersion;}
     }
@@ -76,7 +81,7 @@ void Game::switchTo(Page next,int row){
 void Game::returnFromOverlay(){
     if(returnPage==Page::Pause)switchTo(Page::Pause,priorSelection);
     else if(returnPage==Page::Epilogue)switchTo(Page::Epilogue);
-    else if(returnPage==Page::Gym||returnPage==Page::Ring||returnPage==Page::Lesson)switchTo(returnPage);
+    else if(returnPage==Page::Gym||returnPage==Page::District||returnPage==Page::Ring||returnPage==Page::Lesson)switchTo(returnPage);
     else switchTo(Page::Title,priorSelection);
 }
 void Game::trigger(int token,int direction){
@@ -115,7 +120,13 @@ void Game::trigger(int token,int direction){
             checkpoint();switchTo(Page::Desk,token+1);
         }
         break;
-    case Page::Card:if(token==0)challenge();else enterGym(false);break;
+    case Page::Card:
+        if(token==0)challenge();
+        else if(outside)closeMap();
+        else if(token==1)enterStreet();
+        else enterGym(false);
+        break;
+    case Page::Visit:case Page::Chart:districtSelect(token);break;
     case Page::Break:beginRound(false);break;
     case Page::Verdict:
         if(exhibition){
@@ -173,6 +184,10 @@ void Game::trigger(int token,int direction){
     }
 }
 void Game::navigate(const Controls& input){
+    if(page==Page::Chart&&input.tap(TabNext|Straight)){closeMap();return;}
+    if(page==Page::Chart&&input.tap(LightHit)&&selection>=0&&selection<int(Place::Count)){
+        auto chosen=orderStop(selection);closeMap();markRoute(chosen,true);return;
+    }
     if(input.tap(ReturnTo|PauseGame)){
         sound(Sound::Back,.61f);
         switch(page) {
@@ -181,7 +196,9 @@ void Game::navigate(const Controls& input){
         case Page::Pause:switchTo(pauseHome);break;
         case Page::Opening:morning();break;
         case Page::Morning:enterGym(true);break;
-        case Page::ClassSelect:case Page::Card:case Page::Grade:case Page::Desk:enterGym(false);break;
+        case Page::Visit:case Page::Chart:closeMap();break;
+        case Page::Card:if(outside)closeMap();else enterGym(false);break;
+        case Page::ClassSelect:case Page::Grade:case Page::Desk:enterGym(false);break;
         case Page::Exhibition:switchTo(Page::Title,1+int(career.has));break;
         case Page::Overwrite:case Page::Epilogue:switchTo(Page::Title);break;
         case Page::Break:case Page::Walkout:pauseHome=page;switchTo(Page::Pause);break;

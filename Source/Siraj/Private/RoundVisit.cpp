@@ -14,6 +14,36 @@ void FRoundSession::Exercise(siraj::Controls& Keys){
     };
     auto Tap=[&](uint32 Value){Keys.pressed|=Value;Keys.held|=Value;};
     const int Frame=QAFrame++;
+    if(Scenario==TEXT("Harbor")||Scenario==TEXT("Evening")){
+        Keys.pad=true;Keys.playStation=true;
+        if(Frame==1){
+            Story.startCareer(); Story.enterGym(true);
+            if(Scenario==TEXT("Evening"))Story.career.classMask=3;
+        }
+        if(Frame==10)Tap(Straight);
+        if(Frame==87)Shoot(TEXT("MarketStreet"));
+        if(Frame==94)Tap(Straight);
+        if(Frame==100)Tap(South);
+        if(Frame==133)Shoot(TEXT("HarborMap"));
+        if(Frame==142)Tap(North);
+        if(Frame==154)Tap(LightHit);
+        if(Frame==233)Shoot(TEXT("WalkToOki"));
+        if(Frame==367)Shoot(TEXT("Stand"));
+        if(Frame==377)Tap(Use);
+        if(Frame==417)Shoot(TEXT("Noodles"));
+        if(Frame==426)Tap(Accept);
+        if(Frame==446)Shoot(TEXT("Thanks"));
+        if(Frame==460)Tap(ReturnTo);
+        if(Frame==469)Tap(Quick1);
+        if(Frame==579)Shoot(TEXT("HeadingHome"));
+        if(Frame==697)Tap(Use);
+        if(Frame==735){
+            UE_LOG(LogTideway,Display,TEXT("Harbor day %d page %d visited %d helped %d"),Story.day(),int(Story.page),int(Story.career.visited(0)),int(Story.career.helped(0)));
+            Shoot(TEXT("Homecoming"));
+        }
+        if(Frame>747)Story.leave=true;
+        return;
+    }
     if(Scenario==TEXT("Pad")){
         Keys.pad=true;Keys.playStation=true;
         if(Frame==75)Shoot(TEXT("DualSense"));

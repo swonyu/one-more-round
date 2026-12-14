@@ -47,12 +47,12 @@ void Press::title(Game& game){
     ribbon(500,-23,103,441,.48f,true);
     ribbon(637,-23,106,441,.72f,true);
     ribbon(-91,210,83,306,.92f,false);
-    ribbon(-61,561,72,384,.85f,false);
-    ribbon(-47,765,62,298,.72f,false);
+    ribbon(-76,561,72,384,.85f,false);
+    ribbon(-67,765,62,330,.72f,false);
     stamp(*this,143,82,39,red);
-    headline(*this,"TIDEWAY GYM",203,66,31,paper,213,0,.2f);
+    headline(*this,"TIDEWAY GYM",203,66,30,paper,203,0,.2f);
     rect(423,65,2,34,paper);
-    headline(*this,"YOKOHAMA",443,69,26,paper,162,0,.15f,1.f,.032f);
+    headline(*this,"YOKOHAMA",444,69,26,paper,160,0,.15f,1.f,.032f);
     shade(618,81,321,1.6f,paper,paper.fade(.42f));
     slashes(*this,950,68,25,red);
     auto logo=[&](const char* text,float x,float y,float h,float w,Ink ink){

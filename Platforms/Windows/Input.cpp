@@ -34,7 +34,7 @@ uint32_t keyboard(UINT code) {
 constexpr uint32_t axisLT = 1u << 16, axisRT = 1u << 17;
 
 uint32_t padButtons(Page page, uint32_t bits) {
-    const bool gym = page == Page::Gym;
+    const bool gym = (page == Page::Gym || page == Page::District);
     const bool fight = page == Page::Ring || page == Page::Lesson;
     uint32_t result = 0;
     if (bits & XINPUT_GAMEPAD_DPAD_UP) result |= gym ? Quick1 : North;
@@ -125,10 +125,10 @@ void Input::drag(bool down) {
     dragging = down;
 }
 void Input::secondary(Page page, bool down) {
-    drag(down && page == Page::Gym);
+    drag(down && (page == Page::Gym || page == Page::District));
     if (!down) { rightAction = 0; return; }
     usingPad = false;
-    if (page == Page::Gym || page == Page::Lesson) return;
+    if ((page == Page::Gym || page == Page::District) || page == Page::Lesson) return;
     rightAction = page == Page::Ring ? Cover : ReturnTo;
     downEvents |= rightAction;
 }
@@ -165,14 +165,14 @@ Controls Input::sample(Page page, const Press& canvas, float dt,
         const uint32_t direction = cardinal(left);
         const uint32_t newPress = padButtons(page, bits & ~previousButtons);
         const uint32_t flick = direction & ~stickDirection;
-        if (newPress || flick || (page == Page::Gym && right.x) ||
-            ((page == Page::Gym || page == Page::Ring) && len2(left) > 0)) usingPad = true;
+        if (newPress || flick || ((page == Page::Gym || page == Page::District) && right.x) ||
+            (((page == Page::Gym || page == Page::District) || page == Page::Ring) && len2(left) > 0)) usingPad = true;
         out.held |= padButtons(page, bits);
         out.pressed |= newPress;
-        if (page == Page::Gym || page == Page::Ring) {
+        if ((page == Page::Gym || page == Page::District) || page == Page::Ring) {
             out.axisX = left.x;
             out.axisY = left.y;
-            if (page == Page::Gym) out.lookX += right.x * clamp(dt,0,.1f) * 790.f;
+            if ((page == Page::Gym || page == Page::District)) out.lookX += right.x * clamp(dt,0,.1f) * 790.f;
         } else {
             out.held |= direction;
             out.pressed |= flick;

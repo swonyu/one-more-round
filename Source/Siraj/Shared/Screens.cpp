@@ -7,6 +7,7 @@ void Press::frame(Game& g,int width,int height){
     case Page::Title:title(g);break;
     case Page::Opening:case Page::Morning:case Page::Epilogue:chapter(g);break;
     case Page::Gym:gym(g);break;
+    case Page::District:case Page::Visit:case Page::Chart:district(g);break;
     case Page::Grade:case Page::Lesson:case Page::ClassSelect:coach(g);break;
     case Page::Walkout:case Page::Ring:case Page::Break:case Page::Verdict:ring(g);break;
     case Page::Receipt:case Page::Desk:case Page::Card:bill(g);break;
@@ -17,7 +18,7 @@ void Press::frame(Game& g,int width,int height){
         if(g.saveFailed||g.savedTime>0){
             const bool bad=g.saveFailed;
             float a=bad?1:clamp(g.savedTime*3);
-            float y=g.page==Page::Gym||g.page==Page::Ring||g.page==Page::Break?228.f:64.f;
+            float y=g.page==Page::Gym||g.page==Page::District||g.page==Page::Ring||g.page==Page::Break?228.f:64.f;
             const Text message=bad?"SAVE FAILED   IN MEMORY ONLY":"SAVED";
             float w=measure(message,F::Condensed,15,2);
             rect(1810-w-43,y-8,w+58,33,black.fade(.86f*a));

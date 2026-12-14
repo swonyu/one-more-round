@@ -4,6 +4,12 @@ Daigo Mori used to fight for the Port Crown. Now he opens Tideway Gym at five in
 
 A single-player martial arts story set in Yokohama. Daytime lessons affect your conditioning and the combinations Ren brings into the final. Spend money on the gym or hold on to it. Losing a bout can advance the story. The last result and the rent decide how the story ends.
 
+## The harbor
+
+Walk from Tideway to the market, railway and waterfront. The map offers ten destinations. Every day a neighbor has a different offer. Take the small job for ¥6,000 or help them out to start the next fight with fifteen extra focus. The choice saves immediately. The four-gate run starts at Bay Lookout and ends outside Tideway. Completing it once a day adds eight stamina for that night. You can try again for a faster time. Neither activity costs a class.
+
+Press the map button in the gym to walk outside. Press it again to mark a route or choose assisted walking. A movement input returns control to you. During roadwork, follow the turns yourself. The map can stop the run. Turning hints off hides ordinary street prompts.
+
 ## Development build
 
 This private source tree targets Unreal Engine 5.9 on Apple silicon and Windows x64. Production art, performance, input and packaging are still in development. No Steam login is required to play locally.
@@ -27,6 +33,10 @@ For a local Shipping build, run the package command on each target OS after setu
 | --- | --- | --- |
 | Move | W A S D | Left stick |
 | Confirm or interact | Enter or E | Cross |
+| Explore harbor or open map | Tab | Triangle |
+| Walk to the selected map destination | J | Square |
+| Sprint | Shift | L1 |
+| Turn while walking | Q and R or drag | Right stick |
 | Jab, cross, hook, kick | J K I L | Square, Triangle, R1, Circle |
 | Guard | Shift | L2 |
 | Slip | Space | Cross |

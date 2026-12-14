@@ -155,13 +155,28 @@ void FRoundSession::Lights(){
         Light->SetLightColor(FLinearColor::FromSRGBColor(Pigment(Tint)));
         Light->SetAttenuationRadius(Radius*100.f);Light->SetSourceRadius(Size);
         Light->SetSoftSourceRadius(Size*.7f);Light->SetCastShadows(Shadows);
+        if(Shadows)Light->SetShadowBias(.25f);
         Lamps.Add(Light);
     };
-    if(Gym)Key({-.73f,.57f,.39f},rgb(0xffd4a9),5.9f,true,2.85f);
+    if(Story.outside){
+        const bool Evening=Story.street.late;
+        if(Evening)Key({-.62f,.41f,.27f},rgb(0xff9964),4.35f,true,2.2f);
+        else Key({-.66f,.35f,.53f},rgb(0xffdcac),7.8f,true,1.74f);
+        Key({.53f,-.21f,.85f},rgb(0xb5d6fe),Evening?.62f:1.58f,false,9.f);
+        Key({-.41f,.47f,-.49f},rgb(0xadcddf),Evening?.17f:.49f,false,9.f);
+        for(const auto& Lamp:Story.hall.lights)
+            Bulb(Lamp.p,Lamp.color,Lamp.radius,Lamp.power*(Evening?26.f:9.f),false,14.f);
+        Haze->SetFogDensity(Evening?.021f:.016f);
+        Haze->SetFogInscatteringColor(Evening?FLinearColor(.65f,.24f,.14f):FLinearColor(.52f,.61f,.68f));
+        Haze->SetVolumetricFog(Story.prefs.quality>=2);
+        Lens->GetCameraComponent()->PostProcessSettings.AutoExposureBias=Evening?-1.22f:-1.59f;
+        return;
+    }
+    if(Gym)Key({-.73f,.57f,.39f},rgb(0xffce9f),8.55f,true,2.1f);
     else if(Roof)Key({-.51f,.69f,.51f},rgb(0xff9f69),5.8f,true,2.5f);
     else Key({.42f,-.3f,.81f},rgb(0xb4c8ef),2.12f,true,4.1f);
-    Key({.38f,-.45f,.75f},rgb(0xc1d9ec),Gym?1.15f:.95f,false,9.5f);
-    Key({-.29f,.53f,-.52f},rgb(0xafc7d7),Gym?.57f:.34f,false,8.f);
+    Key({.38f,-.45f,.75f},rgb(0xc1d9ec),Gym?.81f:.75f,false,9.5f);
+    Key({-.29f,.53f,-.52f},rgb(0xafc7d7),Gym?.28f:.24f,false,8.f);
     int lit=0;
     for(auto& Lamp:Story.hall.lights){
         bool shadow=lit<(Story.prefs.quality>=2?3:1)&&Lamp.power>=2.45f&&Lamp.radius>=5.6f;
@@ -172,14 +187,14 @@ void FRoundSession::Lights(){
         Bulb({-3.1f,-4.16f,3.36f},rgb(0xffdea4),7.6f,51,true,42);
         Bulb({.42f,2.82f,4.18f},rgb(0xa7c5da),10.2f,79,false,72);
         Bulb({-4.05f,-3.46f,3.19f},rgb(0xb9dcf1),7.6f,30,false,66);
-        Bulb({.72f,-7.34f,2.48f},rgb(0xd4e0e7),4.62f,15,false,23);
+        Bulb({.72f,-7.34f,2.48f},rgb(0xffefdf),4.62f,22,false,55);
     }else if(!Roof){
         Bulb({-.8f,-.99f,4.17f},rgb(0xffe3cb),7.85f,42.f,Story.prefs.quality>0,27);
     }
     Haze->SetFogDensity(Gym?.022f:Roof?.027f:.014f);
     Haze->SetFogInscatteringColor(Roof?FLinearColor(.58f,.265f,.266f):Gym?FLinearColor(.27f,.221f,.165f):FLinearColor(.067f,.11f,.16f));
     Haze->SetVolumetricFog(Story.prefs.quality>=2);
-    Lens->GetCameraComponent()->PostProcessSettings.AutoExposureBias=Gym?-1.23f:Roof?-1.30f:Arena?-1.73f:-1.45f;
+    Lens->GetCameraComponent()->PostProcessSettings.AutoExposureBias=Gym?-1.34f:Roof?-1.30f:Arena?-1.73f:-1.45f;
 }
 void FRoundSession::Quality(){
     if(Full!=Story.prefs.fullscreen){

@@ -27,6 +27,10 @@ void Game::challenge(bool retry){
     p.maxHp=athletes[0].hp+(!exhibition?career.skill(2)*3:0);
     p.maxGas=100+(!exhibition?career.skill(1)*3+((career.bought&4)?12:0):0);
     p.focus=(!exhibition&&(career.bought&4))?20.f:0;
+    if(!exhibition){
+        if(career.helped(day()))p.focus+=15;
+        if(career.ran(day()))p.maxGas+=8;
+    }
     npc.maxHp=athletes[npc.actor].hp*difficulty(prefs.difficulty,.83f,1,1.1f);
     for(int i=0;i<2;++i){
         auto& f=bout.fighter[i];f.hp=f.trail=f.maxHp;f.gas=f.maxGas;

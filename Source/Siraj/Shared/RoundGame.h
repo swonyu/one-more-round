@@ -3,6 +3,7 @@
 #include "Captured.h"
 #include "Motion.h"
 #include "SirajWorld.h"
+#include "District.h"
 #include <string>
 #include <array>
 #include <vector>
@@ -10,7 +11,7 @@
 namespace siraj {
 enum class Page : uint8_t {
     Title, Overwrite, Opening, Morning, Gym, ClassSelect, Lesson, Grade, Desk, Card, Walkout,
-    Ring, Break, Verdict, Receipt, Epilogue, Exhibition, Pause, Options, Guide, Credits, Quit
+    Ring, Break, Verdict, Receipt, Epilogue, Exhibition, Pause, Options, Guide, Credits, Quit, District, Chart, Visit
 };
 enum Button : uint32_t {
     North=1u<<0, South=1u<<1, West=1u<<2, East=1u<<3, Accept=1u<<4,
@@ -48,6 +49,11 @@ struct Career {
     int record=0; // one low bit per winning night
     int feesToday=0,lastPay=0,lastBonus=0;
     bool has=false,completed=false;
+    // A visit resolves either as neighborhood support or as a small paid job.
+    int favors=0,receipts=0,runDays=0,bestRun=0;
+    bool helped(int i)const{return (favors&(1<<i))!=0;}
+    bool visited(int i)const{return ((favors|receipts)&(1<<i))!=0;}
+    bool ran(int i)const{return (runDays&(1<<i))!=0;}
     int classes()const{return (classMask&1)+((classMask>>1)&1)+((classMask>>2)&1);}
     int skill(int pupil) const {return std::min(6,(marks[pupil]+1)/3);}
     bool taughtToday(int i)const{return (classMask&(1<<i))!=0;}
@@ -151,6 +157,22 @@ struct Game {
     int tallyMoney=0,lastFee=0;
     std::string notice;
     Hall hall;
+    Outing street;
+    bool outside=false;
+    void enterStreet();
+    void leaveStreet();
+    void stroll(const Controls& input);
+    Place venueStop()const;
+    Place orderStop(int row)const;
+    bool markRoute(Place place,bool guide);
+    void enterStop(Place place);
+    Menu districtMenu()const;
+    void districtSelect(int token);
+    void districtPeople();
+    void closeMap();
+    void streetView();
+    const Stop& visit()const {return visits[day()];}
+    bool trainingRoute()const {return outside&&street.timed();}
     View camera;
     int worldVersion=0,saveVersion=0;
     std::vector<Cue> cues;

@@ -61,6 +61,7 @@ public:
     void front(Game& game);
     void chapter(Game& game);
     void gym(Game& game);
+    void district(Game& game);
     void coach(Game& game);
     void ring(Game& game);
     void bill(Game& game);

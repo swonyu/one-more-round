@@ -872,6 +872,7 @@ struct Direction {
             case Page::Opening:
             case Page::Morning:
             case Page::Gym:
+            case Page::District:case Page::Visit:case Page::Chart:
             case Page::ClassSelect:
             case Page::Desk:
             case Page::Card:
@@ -1893,7 +1894,7 @@ struct Score::State {
     void update(const Game& g) {
         const Page scene = g.scenePage();
         const bool inFight = ringside::fightScene(scene);
-        const bool suspended = g.paused() && (inFight || scene == Page::Gym || scene == Page::Lesson);
+        const bool suspended = g.paused() && (inFight || scene == Page::Gym || scene == Page::District || scene == Page::Lesson);
         const Venue venue = inFight ? g.hall.venue : Venue::Gym;
         focusGoal = suspended ? .23f : 1.f;
         musicLevel.set(g.prefs.music,!begun);

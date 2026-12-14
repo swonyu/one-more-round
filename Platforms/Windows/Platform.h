@@ -92,7 +92,7 @@ struct File {
 };
 
 inline bool isAction(Page page) {
-    return page == Page::Ring || page == Page::Lesson || page == Page::Gym;
+    return page == Page::Ring || page == Page::Lesson || (page == Page::Gym || page == Page::District);
 }
 
 } // namespace roundpc

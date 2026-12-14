@@ -1,5 +1,6 @@
 #include "RoundSession.h"
 #include "RoundPerformance.h"
+#include "RoundArmPerformance.h"
 #include "RoundHost.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -36,7 +37,7 @@ void Install(FRoundSession& Session,int Id){
     const FString Folder=TEXT("/Game/MetaHumans")/Name;
     USkeletalMesh* Model=ReadAsset<USkeletalMesh>(Folder/TEXT("Face"),TEXT("SKM_")+Name+TEXT("_FaceMesh"));
     if(!Model){
-        UE_LOG(LogTideway,Error,TEXT("Cannot find actor face %s"),*Name);return;
+        UE_LOG(LogTideway,Display,TEXT("Using original mesh for %s"),*Name);return;
     }
     const auto& Ref=Model->GetRefSkeleton();
     const auto Mid=(Joint(Ref,TEXT("FACIAL_L_Eye"))+Joint(Ref,TEXT("FACIAL_R_Eye")))*.5;
@@ -99,6 +100,7 @@ void Install(FRoundSession& Session,int Id){
         Person.Hair.Add(Groom);
     }
     Session.Story.faces[Id].external=true;
+    InstallRingArms(Session,Id,Name);
     if(Id==0)Session.Story.useLeadFace=true;
     UE_LOG(LogTideway,Display,TEXT("OMR %s binding loaded, grooms %d, animation %s"),
         *Name,Person.Hair.Num(),*GetNameSafe(Component->GetAnimInstance()));
@@ -128,16 +130,17 @@ void FRoundSession::AnimateFaces(){
             Person.Mesh->SetVisibility(Live,true);
             Person.Shown=Live;
         }
-        if(!Live)continue;
+        if(!Live){PoseRingArms(*this,i,false,0);continue;}
         const auto& Frame=Pose.frame;
         const FVector Origin=Point(Frame.origin)*100.;
         FQuat Rotation=FRotationMatrix::MakeFromXY(-Point(Frame.x),Point(Frame.y)).ToQuat();
         if(Person.Anchor.Y<0)Rotation=Rotation*FQuat(FVector::UpVector,UE_PI);
-        const float Scale=Frame.scale*(i==0?.979f:1.f);
+        const float Scale=Frame.scale*(i==0?1.003f:1.f);
         FTransform PoseWorld(Rotation,Origin-Rotation.RotateVector(Person.Anchor*Scale),FVector(Scale));
         Person.Mesh->SetWorldTransform(PoseWorld);
         const float Distance=len(Story.camera.eye-Frame.origin);
         const int Tier=Distance>8.f?2:Distance>4.85f||Story.prefs.quality==0?1:0;
+        PoseRingArms(*this,i,true,Tier);
         if(Person.Detail!=Tier){
             Person.Detail=Tier;
             Person.Mesh->SetForcedLOD(Tier+1);
@@ -148,17 +151,18 @@ void FRoundSession::AnimateFaces(){
         if(auto* Instance=Cast<URoundPerformance>(Person.Mesh->GetAnimInstance())){
             auto& X=Instance->Expression;
             X.Eyes=Person.Anchor;
+            X.Collar.Read(Pose.joints,Frame.scale,PoseWorld,Person.Anchor.Y>=0,Pose.externalArms);
             const float Time=Pose.time+.393f*i;
             const bool Exert=Scene==Page::Ring||Scene==Page::Walkout||Scene==Page::Lesson;
             float Blink=FMath::Abs(FMath::Fmod(Time+.63f,3.77f+.107f*i)-2.825f);
             X.Pain=clamp(Pose.impact*1.15f);
             X.Blink=FMath::Max(X.Pain*.96f,smooth(1-Blink/.092f));
-            X.Alert=Exert?.53f:i==0?.32f:.17f;
+            X.Alert=Exert?.34f:i==0?.13f:.10f;
             X.Breath=Exert?.027f+(.055f+.125f*Pose.fatigue)*(.5f+.5f*FMath::Sin(Time*4.51f)):0.f;
             X.Speech=0;
             X.Press=Exert?.21f:.095f;
             X.Smile=Pose.move==Move::Win?.54f:0.f;
-            X.LookDown=i==0&&Scene==Page::Opening?.29f:.004f;
+            X.LookDown=i==0&&Scene==Page::Opening?.17f:.004f;
             X.Side=.035f*FMath::Sin(Time*1.23f);
             if(IsCheck&&i==0&&(Frames==48||Frames==390||Frames%600==0)){
                 const auto Eye=Person.Mesh->GetSocketLocation(TEXT("FACIAL_L_Eye"));

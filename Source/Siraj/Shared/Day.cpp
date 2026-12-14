@@ -1,4 +1,4 @@
-#include "Design.h"
+#include "DayMarks.h"
 namespace siraj {
 using namespace design;
 namespace {
@@ -71,13 +71,10 @@ void Press::chapter(Game& g){
 void Press::gym(Game& g){
     float l=leftEdge(*this),t=topEdge(*this);
     float bg=g.prefs.contrast?.99f:.88f;
-    shade(l,t,ww,239-t,black.fade(bg),black.fade(0),true);
-    badge(107,82,23,red);
-    type("DAY "+two(g.day()+1)+"  /  06",151,60,18,F::Condensed,red,1.6f);
-    type(upper(g.contract().chapter),149,96,34,F::Condensed,chalk,.5f,0,649);
-    envelope(*this,g,1394,75,429);
+    using namespace printshop;
     bool done=g.career.classes()>=2;
-    type(done?"Classes finished. Head to the locker door.":number(2-g.career.classes())+(g.career.classes()?" class left":" classes left")+" today",151,151,cap(g,16),F::Body,chalk,0);
+    Text detail=done?"CLASSES FINISHED":number(2-g.career.classes())+(g.career.classes()?" CLASS LEFT TODAY":" CLASSES LEFT TODAY");
+    ledger(*this,g,upper(g.contract().chapter),detail);
     // A small stamped marker sits above each station in view.
     V f=unit(g.camera.target-g.camera.eye),r=unit(cross(f,up)),u=cross(r,f);
     float focal=hh*.5f/std::tan(g.camera.fov*pi/360);
@@ -99,6 +96,11 @@ void Press::gym(Game& g){
         }
     }
     shade(l,823,ww,257-t,black.fade(0),black.fade(bg),true);
+    if(g.prefs.hints&&g.nearby<0){
+        slant(1516,827,340,59,29,black.fade(.89f));
+        control(*this,keyFor(g.padMode?Straight:TabNext,g.padMode,g.psIcons()),"Explore harbor",1543,838,chalk,20,298);
+        g.hotspots.push_back({{1510,820,389,76},6});
+    }
     if(g.nearby>=0 && g.waypoint<0){
         int j=g.nearby;
         Text action=j<3?"Teach "+Text(who[j]):j==3?"Check the desk":"Tonight’s fight";
@@ -113,23 +115,39 @@ void Press::gym(Game& g){
     if(!g.prefs.hints){
         cue(keyFor(ViewHelp,g.padMode,g.psIcons()),"Controls",95,977);return;
     }
-    const float x[5]={95,354,599,851,1175};
+    const float x[6]={71,343,604,864,1184,1630};
+    const Ink orange{0xff4c11};
+    slant(l-62,927,ww+90,91,46,black.fade(g.prefs.contrast?1.f:.77f));
+    shade(52,1017,1815,1.45f,chalk.fade(.63f),chalk.fade(.3f));
     for(int j=0;j<5;++j){
-        float pos=x[j];
+        float pos=x[j],end=x[j+1];
         bool taught=j<3&&(g.career.taughtToday(j)||done);
         Text k=whoKey(j,g);
-        Text label=who[j];
-        float w=std::max(37.f,measure(k,F::Condensed,16,1)+20);
-        bool at=g.waypoint==j||g.nearby==j;
-        Ink ink=((!taught&&at)||j==4?red:chalk).fade(taught?.48f:1);
-        slant(pos,954,w,38,4,ink);
-        type(k,pos+w*.5f+2,964,17,F::Condensed,black,1,.5f);
-        type(upper(label),pos+w+16,962,cap(g,19),F::Condensed,ink,1,0,j<3?138:209);
-        Text sub=j<3?(taught?"Done":topics[j]):j==3?"Repairs":g.contract().venueName;
-        type(sub,pos+w+16,999,14,F::Body,ink.fade(.78f));
-        g.hotspots.push_back({{pos-5,944,j<3?220.f:297.f,84},j});
+        bool at=g.waypoint==j||(g.waypoint<0&&g.nearby==j);
+        bool selected=!taught&&(at||(j==4&&g.waypoint<0&&g.nearby<0));
+        if(selected){
+            slant(pos-16,929,end-pos-45,84,41,orange);
+            slant(end-49,929,10,84,41,orange);slant(end-33,929,9,84,41,orange);
+        }else if(j<4)line(end-23,993,end+2,945,2,chalk.fade(.78f));
+        Ink color=(selected?black:chalk).fade(taught?.60f:1);
+        Ink ground=selected?orange:black;
+        activity(*this,j,pos+7,940,.91f,color,ground);
+        float w=std::max(36.f,measure(k,F::Condensed,18,.8f)+18);
+        float keyX=pos+77;
+        slant(keyX,947,w,32,11,color);
+        headline(*this,k,keyX+5+w*.5f,954,18,ground,w-7,.5f,.15f);
+        float tx=keyX+w+21,span=end-tx-(selected?36.f:25.f);
+        headline(*this,upper(who[j]),tx,selected?943:948,cap(g,selected?34.f:26.f),color,span,0,.185f);
+        Text sub=j<3?(taught?(g.career.taughtToday(j)?"DONE":"CLOSED"):topics[j]):j==3?"Repairs":g.contract().venueName;
+        headline(*this,upper(sub),tx,986,cap(g,13.5f),color,span,0,.13f,1.f,.18f);
+        g.hotspots.push_back({{pos,925,end-pos,90},j});
     }
-    cue(keyFor(ViewHelp,g.padMode,g.psIcons()),"Controls",1625,958);
+    Text help=keyFor(ViewHelp,g.padMode,g.psIcons());
+    float width=std::max(36.f,measure(help,F::Condensed,18)+18);
+    slant(1661,953,width,33,12,chalk);
+    headline(*this,help,1666+width*.5f,961,17,black,width-8,.5f);
+    headline(*this,"CONTROLS",1684+width,961,19,chalk,1867-(1684+width),0,.15f,1,.045f);
+    g.hotspots.push_back({{1642,934,250,82},5});
 }
 void Press::coach(Game& g){
     const int i=g.selectedPupil;auto& d=g.drill;

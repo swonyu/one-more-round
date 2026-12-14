@@ -10,6 +10,11 @@ public class OneMoreRound : ModuleRules
             "Core", "CoreUObject", "Engine", "InputCore", "ProceduralMeshComponent",
             "RHI", "RenderCore", "Slate", "SlateCore", "AudioMixer", "HairStrandsCore", "RigLogicModule", "RigLogicLib", "AnimGraphRuntime"
         });
+        if (target.Type == TargetType.Editor)
+            PrivateDependencyModuleNames.AddRange(new[] {
+                "MeshDescription", "StaticMeshDescription", "SkeletalMeshDescription",
+                "AnimationCore", "SkeletalMeshUtilitiesCommon"
+            });
         if (target.Platform == UnrealTargetPlatform.Mac)
             PublicFrameworks.Add("GameController");
         if (target.Platform == UnrealTargetPlatform.Win64)

@@ -125,7 +125,7 @@ void FRoundSession::End(){
 siraj::Controls FRoundSession::Poll(float Dt){
     using namespace siraj;
     Controls Out;
-    const bool Home=Story.page==Page::Gym;
+    const bool Home=Story.page==Page::Gym||Story.page==Page::District;
     const bool Fight=Story.page==Page::Ring;
     const bool Live=Fight||Story.page==Page::Lesson;
     auto Key=[&](FKey K,uint32 Bits){
@@ -193,7 +193,7 @@ void FRoundSession::Update(float Dt){
     if(IsCheck){Input={};Exercise(Input);}
     else if(FSlateApplication::IsInitialized()){
         bool InFocus=Focused;
-        if(Active&&!InFocus&&(Story.page==siraj::Page::Ring||Story.page==siraj::Page::Gym||Story.page==siraj::Page::Lesson)){
+        if(Active&&!InFocus&&(Story.page==siraj::Page::Ring||Story.page==siraj::Page::Gym||Story.page==siraj::Page::District||Story.page==siraj::Page::Lesson)){
             Input={};Input.pressed=siraj::PauseGame;
         }
         Active=InFocus;

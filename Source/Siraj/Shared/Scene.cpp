@@ -28,6 +28,7 @@ V adjustEye(V focus,V desired,const Hall& hall){
 }
 }
 void Game::buildWorld(Venue v){
+    if(outside)leaveStreet();
     bool wantPaid=career.paid()&&!exhibition;
     if(worldLive&&hall.venue==v&&hall.paid==wantPaid)return;
     hall.paid=wantPaid;hall.build(v);
@@ -37,6 +38,7 @@ void Game::buildWorld(Venue v){
 void Game::makeView(){
     const Page active=scenePage();
     float t=sceneTime;
+    if(outside){streetView();return;}
     if(active==Page::Opening || active==Page::Epilogue) {
         float close=active==Page::Opening?clamp(age/6.f):.26f;
         V origin{-.88f,-5.75f,0};
@@ -49,9 +51,9 @@ void Game::makeView(){
     if(active==Page::Gym) {
         V forward=fwd(viewAngle),side=right(viewAngle);
         V aim=walking+up*1.31f;
-        V eye=adjustEye(aim,aim-forward*3.54f+up*1.14f+side*.54f,hall);
+        V eye=adjustEye(aim,aim-forward*2.94f+up*1.01f+side*.51f,hall);
         float close=clamp((2.6f-len(eye-aim))/1.78f);
-        V target=aim+forward*(.80f-.60f*close)+side*(.42f-.30f*close)-up*.275f;
+        V target=aim+forward*(.80f-.60f*close)+side*(.42f-.30f*close)-up*.145f;
         camera={eye,target,51.f+close*9};
         return;
     }
@@ -138,7 +140,8 @@ void Game::renderPeople(){
         track.fatigue=p.fatigue;track.time=p.time;track.impact=p.flash;
         p.hideHead|=track.external;
         p.headFrame=&track.frame;
-        drawActor(motion,p);
+        p.nativeArms=track.externalArms&&p.kind==Kind::Fighter;
+        drawActor(motion,p,p.nativeArms?&track.joints:nullptr);
         if(p.variant==0)leadFrame=track.frame;
     };
     if(active==Page::Ring || active==Page::Break || active==Page::Verdict ||active==Page::Walkout||active==Page::Receipt) {
@@ -167,6 +170,19 @@ void Game::renderPeople(){
     Pose hero{};hero.pos=walking;hero.angle=heading;hero.time=sceneTime;
     hero.speed=clamp(len(velocity)/4.6f);hero.t=stride;
     if(hero.speed>.03f)hero.move=hero.speed>.73f?Move::Run:Move::Walk;
+    if(outside){
+        add(hero);districtPeople();
+        if(visit().place==Place::Lookout){
+            const auto& rail=landmark(Place::Lookout);
+            if(len2(rail.npc-walking)<17*17&&len2(rail.npc-walking)>.23f){
+                Pose ren{};ren.pos=rail.npc;ren.variant=1;ren.detail=1;
+                ren.angle=len(walking-rail.npc)<3.f?yaw(walking-rail.npc):yaw(-rail.outward);
+                ren.time=sceneTime;ren.move=Move::Breathe;ren.t=cycle(sceneTime*.39f);
+                add(ren);
+            }
+        }
+        return;
+    }
     bool classView=active==Page::ClassSelect||active==Page::Grade||active==Page::Lesson;
     if(active==Page::Opening||active==Page::Epilogue){
         hero.pos={-.88f,-5.75f,0};hero.angle=pi-.24f;hero.move=Move::Intro;hero.t=.45f+.084f*std::sin(sceneTime*.81f);
@@ -201,7 +217,8 @@ void Game::drawScene(float ratio){
     makeView();
     if(motion.v.capacity()<95000)motion.reserve(105000);
     bool ring=scenePage()==Page::Ring||scenePage()==Page::Verdict||scenePage()==Page::Break||scenePage()==Page::Walkout||scenePage()==Page::Receipt;
-    hall.animate(motion,sceneTime,camera.eye,ring?bout.reaction:0,ring);
+    if(outside)street.block.animate(motion,street.elapsed,camera.eye);
+    else hall.animate(motion,sceneTime,camera.eye,ring?bout.reaction:0,ring);
     renderPeople();
 }
 }

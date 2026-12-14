@@ -25,14 +25,17 @@ void Game::morning(){
     emit(Sound::Rattle,{0,-8.9f,1.2f},.62f);
 }
 void Game::enterGym(bool reposition){
-    if(reposition){walking=entrance;viewAngle=-1.12f;stride=0;heading=-.84f;waypoint=-1;}
+    if(reposition){walking=entrance;viewAngle=0;stride=0;heading=0;waypoint=-1;}
     velocity={};nearby=-1;buildWorld(Venue::Gym);
     switchTo(Page::Gym);
 }
 static V studentPosition(int i){return stations[i]+V{stations[i].x>0?.535f:-.535f,0};}
 void Game::walk(const Controls& input){
+    if(input.tap(TabNext|Straight)){enterStreet();return;}
     if(input.tap(Mouse)){
         for(auto& hit:hotspots){
+            if(hit.token==6&&hit.rect.has(input.pointerX,input.pointerY)){enterStreet();return;}
+            if(hit.token==5&&hit.rect.has(input.pointerX,input.pointerY)){returnPage=page;guide=0;priorSelection=0;switchTo(Page::Guide);sound(Sound::PageTurn);return;}
             if(hit.token>=0&&hit.token<5&&hit.rect.has(input.pointerX,input.pointerY)){
                 waypoint=hit.token;return;
             }

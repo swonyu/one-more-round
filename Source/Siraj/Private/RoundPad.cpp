@@ -37,7 +37,7 @@ FRoundPad::~FRoundPad() { Reset(); }
 
 bool FRoundPad::Native(siraj::Controls& Keys, const siraj::Game& Story, float Dt) {
     using namespace siraj;
-    const bool Home = Story.page == Page::Gym;
+    const bool Home = Story.page == Page::Gym || Story.page == Page::District;
     const bool Fight = Story.page == Page::Ring;
     const bool Live = Fight || Story.page == Page::Lesson;
     RoundPadDetail::FState Pad;

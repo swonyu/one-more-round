@@ -22,6 +22,9 @@ class USkeletalMeshComponent;
 class UGroomComponent;
 struct FRoundActorFace {
     USkeletalMeshComponent* Mesh=nullptr;
+    USkeletalMeshComponent* Arms=nullptr;
+    int32 ArmLevels=0,ArmLevel=0;
+    bool ArmsShown=false;
     TArray<UGroomComponent*> Hair;
     FVector Anchor{0,12.5,169.55};
     bool Attempted=false,Shown=false;

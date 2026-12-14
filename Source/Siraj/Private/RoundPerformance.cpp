@@ -33,10 +33,11 @@ struct FPerformanceSource final : FAnimNode_Base {
         // Tuck the shoulder patch inside the separately animated vest. The
         // jaw and every joint above neck_02 retain their reference basis.
         if(Neck.GetInt()!=INDEX_NONE&&Upper.GetInt()!=INDEX_NONE){
-            const FVector Pivot=In.Eyes-FVector(0,9.70,15.50);
+            const FVector Pivot=In.Eyes-FVector(0,10.15,18.55);
             FTransform Crop(FQuat::Identity,Pivot*.82,FVector(.18));
             FTransform Base=NeckBasis;
-            Base.SetScale3D(FVector(.69));
+            Base.SetScale3D(FVector(.88));
+            In.Collar.Fit(Crop,Base);
             Output.Pose[FCompactPoseBoneIndex(0)]=Output.Pose[FCompactPoseBoneIndex(0)]*Crop;
             Output.Pose[Neck]=Base.GetRelativeTransform(NeckParent*Crop);
             auto End=UpperParent.GetRelativeTransform(NeckBasis)*Base;
