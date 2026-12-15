@@ -11,7 +11,7 @@
 namespace siraj {
 enum class Page : uint8_t {
     Title, Overwrite, Opening, Morning, Gym, ClassSelect, Lesson, Grade, Desk, Card, Walkout,
-    Ring, Break, Verdict, Receipt, Epilogue, Exhibition, Pause, Options, Guide, Credits, Quit, District, Chart, Visit
+    Ring, Break, Verdict, Receipt, Epilogue, Exhibition, Pause, Options, Guide, Credits, Quit, District, Chart, Visit, AfterBell
 };
 enum Button : uint32_t {
     North=1u<<0, South=1u<<1, West=1u<<2, East=1u<<3, Accept=1u<<4,
@@ -203,7 +203,7 @@ struct Game {
     float frozenAge=0;
     bool holdDialogue=false;
     int morningCast()const {return day()==0||day()==3?2:day()==1?3:1;}
-    bool inDialogue()const{return scenePage()==Page::Morning||scenePage()==Page::Opening;}
+    bool inDialogue()const{return scenePage()==Page::Morning||scenePage()==Page::Opening||scenePage()==Page::AfterBell;}
     float sceneAge()const{return paused()?frozenAge:age;}
     float shotDuration()const;
     int speaker()const;
@@ -227,6 +227,14 @@ struct Game {
     void conclude(int winner,bool knockout);
     void pay();
     void settle();
+    void finishSeason();
+    int finishBranch()const;
+    int lastPartner()const;
+    const char* lastPlace()const;
+    const char* lastLine()const;
+    V lastMark(int id)const;
+    Pose lastActor(int id)const;
+    View lastShot()const;
     bool loadTrophy(const unsigned char* bytes,std::size_t size);
     void buildWorld(Venue venue);
     void drawScene(float aspectRatio);

@@ -2396,10 +2396,25 @@ void arena(Hall& hall){
     crowd(m,Venue::Arena,false);
 }
 
+#include "AfterBell.inl"
 } // namespace tideway
 
+void Hall::finish(int branch){
+    paid=branch>=2;
+    if(paid){
+        build(Venue::Gym);
+        if(branch==3)tideway::morning::kettle(fixed);
+        else tideway::morning::shoes(fixed,true);
+    }else{
+        venue=Venue::Gym;
+        fixed.clear();solids.clear();lights.clear();
+        if(branch==1)tideway::morning::upstairsRoom(*this);
+        else tideway::morning::viaduct(*this);
+    }
+    lastMorning=branch;
+}
 void Hall::build(Venue location){
-    venue=location;
+    lastMorning=-1;venue=location;
     fixed.clear();solids.clear();lights.clear();
     // Approximate upper bounds avoid a second large allocation at venue changes.
     const std::size_t budget=venue==Venue::Arena?428000:venue==Venue::Gym?158000:125000;
@@ -2413,6 +2428,8 @@ void Hall::build(Venue location){
     }
 }
 void Hall::animate(Mesh& out,float time,V eye,float excitement,bool match)const{
+    if(lastMorning==0){tideway::morning::arrival(out,time);return;}
+    if(lastMorning==1)return;
     tideway::ropes(out,venue,eye,match);
     tideway::atmosphere(out,venue,time,eye,clamp(excitement));
 }

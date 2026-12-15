@@ -2,7 +2,7 @@
 
 Daigo Mori used to fight for the Port Crown. Now he opens Tideway Gym at five in the morning. The landlord wants ¥340,000 by Sunday. Between classes and six nights on the fight card, Daigo has one week to find the money. Ren Kanda, the first student he ever coached, has entered the same tournament.
 
-A single-player martial arts story set in Yokohama. Daytime lessons affect your conditioning and the combinations Ren brings into the final. Spend money on the gym or hold on to it. Losing a bout can advance the story. The last result and the rent decide how the story ends.
+A single-player martial arts story set in Yokohama. Daytime lessons affect your conditioning and the combinations Ren brings into the final. Spend money on the gym or hold on to it. Losing a bout can advance the story. The last result and the rent decide how the story ends. Each of the four endings has its own playable sequence after the last fight. Continue a finished week to revisit the scene. You can hold a line, skip the scene or go straight to the credits from the results screen.
 
 ## The harbor
 

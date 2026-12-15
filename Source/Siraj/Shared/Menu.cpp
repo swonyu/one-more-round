@@ -13,7 +13,7 @@ Menu Game::menu()const{
         row("NEW CAREER");row("EXHIBITION");row("HOW TO PLAY");row("SETTINGS");row("CREDITS");row("QUIT GAME");
         break;
     case Page::Overwrite:row("KEEP MY SAVE");row("START OVER");break;
-    case Page::Morning:case Page::Opening:row("CONTINUE");break;
+    case Page::Morning:case Page::Opening:case Page::AfterBell:row("CONTINUE");break;
     case Page::ClassSelect:
         if(selectedPupil==0){row("FAST HANDS","Pressure");row("HOLD THE LINE","Counters");row("OPEN SPACE","Range");}
         if(selectedPupil==1){row("STEP & TURN","Footwork");}
@@ -93,7 +93,7 @@ void Game::trigger(int token,int direction){
     if(direction!=0&&page!=Page::Options&&page!=Page::Exhibition&&page!=Page::Guide)return;
     const int d=direction?direction:1;
     auto overlayTo=[&](Page p){returnPage=page;priorSelection=selection;guide=0;switchTo(p);};
-    if(page!=Page::Opening&&page!=Page::Morning)sound(direction?Sound::Select:Sound::Confirm,.72f);
+    if(page!=Page::Opening&&page!=Page::Morning&&page!=Page::AfterBell)sound(direction?Sound::Select:Sound::Confirm,.72f);
     switch(page) {
     case Page::Title:{
         if(career.has && token==0){resumeCareer();break;}
@@ -109,6 +109,10 @@ void Game::trigger(int token,int direction){
     case Page::Overwrite:if(token==0)switchTo(Page::Title);else startCareer();break;
     case Page::Opening:
         if(++story>=3)morning();else {age=0;sound(Sound::PageTurn,.46f);}
+        break;
+    case Page::AfterBell:
+        if(++story>=3){holdDialogue=false;switchTo(Page::Epilogue);}
+        else age=0;
         break;
     case Page::Morning:if(++story>=2)enterGym(true);else age=0;break;
     case Page::ClassSelect:
@@ -187,7 +191,7 @@ void Game::trigger(int token,int direction){
     }
 }
 void Game::navigate(const Controls& input){
-    if(page==Page::Opening||page==Page::Morning){
+    if(page==Page::Opening||page==Page::Morning||page==Page::AfterBell){
         if(input.tap(Mouse)){
             for(const auto& target:hotspots)if(target.rect.has(input.pointerX,input.pointerY)){
                 Controls c;
@@ -216,6 +220,7 @@ void Game::navigate(const Controls& input){
         case Page::Pause:switchTo(pauseHome);break;
         case Page::Opening:morning();break;
         case Page::Morning:enterGym(true);break;
+        case Page::AfterBell:holdDialogue=false;story=3;switchTo(Page::Epilogue);break;
         case Page::Visit:case Page::Chart:closeMap();break;
         case Page::Card:if(outside)closeMap();else enterGym(false);break;
         case Page::ClassSelect:case Page::Grade:case Page::Desk:enterGym(false);break;
@@ -255,7 +260,7 @@ void Game::navigate(const Controls& input){
                 }
             }
         }
-        if(input.tap(Mouse)&&(page==Page::Opening||page==Page::Morning||page==Page::Receipt)){trigger(0);return;}
+        if(input.tap(Mouse)&&(page==Page::Opening||page==Page::Morning||page==Page::AfterBell||page==Page::Receipt)){trigger(0);return;}
     }
     if(input.tap(Accept|Use|Slip))trigger(selection);
 }

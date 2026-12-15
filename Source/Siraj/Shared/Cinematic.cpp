@@ -11,10 +11,12 @@ float loop(float t){return t-std::floor(t);}
 float breath(float t){return std::sin(t*1.17f)*.0051f+.0024f*std::sin(t*1.79f);}
 }
 const char* Game::subtitle()const{
+    if(scenePage()==Page::AfterBell)return lastLine();
     if(scenePage()==Page::Opening)return opening[std::clamp(story,0,2)];
     return story==0?contract().line:contract().response;
 }
 int Game::speaker()const{
+    if(scenePage()==Page::AfterBell)return story==0?-1:story==1?lastPartner():0;
     if(scenePage()!=Page::Morning)return -1;
     return story==0?morningCast():0;
 }

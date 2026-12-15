@@ -5,7 +5,7 @@ void Press::frame(Game& g,int width,int height){
     viewport(width,height);begin();g.hotspots.clear();
     switch(g.page){
     case Page::Title:title(g);break;
-    case Page::Opening:case Page::Morning:case Page::Epilogue:chapter(g);break;
+    case Page::Opening:case Page::Morning:case Page::AfterBell:case Page::Epilogue:chapter(g);break;
     case Page::Gym:gym(g);break;
     case Page::District:case Page::Visit:case Page::Chart:district(g);break;
     case Page::Grade:case Page::Lesson:case Page::ClassSelect:coach(g);break;

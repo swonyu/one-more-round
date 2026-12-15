@@ -3,7 +3,7 @@
     {TEXT("Ren"),TEXT("Eyebrows_M_Slit"),TEXT("Eyelashes_S_Sparse"),TEXT("Hair_S_SweptUp")},
     {TEXT("Aya"),TEXT("Eyebrows_M_SlightArch"),TEXT("Eyelashes_L_SlightCurl"),TEXT("Hair_S_Updo")},
     {TEXT("Sota")},
-    {TEXT("Isao")},
+    {TEXT("Isao"),TEXT("Beard_S_Stubble"),TEXT("Eyebrows_M_FlatThick"),TEXT("Eyelashes_S_Sparse"),TEXT("Hair_S_BuzzCut"),TEXT("Mustache_L_Stubble")},
     {TEXT("Shun")},
     {TEXT("Toru")},
     {TEXT("Luis")},

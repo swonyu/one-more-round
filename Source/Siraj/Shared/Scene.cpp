@@ -30,7 +30,7 @@ V adjustEye(V focus,V desired,const Hall& hall){
 void Game::buildWorld(Venue v){
     if(outside)leaveStreet();
     bool wantPaid=career.paid()&&!exhibition;
-    if(worldLive&&hall.venue==v&&hall.paid==wantPaid)return;
+    if(worldLive&&hall.lastMorning<0&&hall.venue==v&&hall.paid==wantPaid)return;
     hall.paid=wantPaid;hall.build(v);
     if(v==Venue::Gym&&!trophy.v.empty())hall.fixed.append(trophy,{2.35f,-4.58f,0});
     ++worldVersion;worldLive=true;
@@ -39,16 +39,8 @@ void Game::makeView(){
     const Page active=scenePage();
     float t=sceneTime;
     if(outside){streetView();return;}
+    if(active==Page::AfterBell||active==Page::Epilogue){camera=lastShot();return;}
     if(inDialogue()){camera=shot();return;}
-    if(active==Page::Epilogue) {
-        float close=.26f;
-        V origin{-.88f,-5.75f,0};
-        float angle=pi-.24f;
-        V eye=origin + local({-.99f+.16f*close,1.28f-.23f*close,1.58f+.042f*std::sin(.43f*t)},angle);
-        V target=origin+local({.225f,.11f,1.38f},angle);
-        camera={eye,target,34.f};
-        return;
-    }
     if(active==Page::Gym) {
         V forward=fwd(viewAngle),side=right(viewAngle);
         V aim=walking+up*1.31f;
@@ -176,6 +168,13 @@ void Game::renderPeople(){
         }
         return;
     }
+    if(active==Page::AfterBell||active==Page::Epilogue){
+        if(active==Page::AfterBell&&story==0&&finishBranch()!=0)return;
+        add(lastActor(0));
+        add(lastActor(lastPartner()));
+        if(finishBranch()==0){add(lastActor(2));add(lastActor(3));}
+        return;
+    }
     if(inDialogue()){
         Pose partner;
         positionCast(hero,partner);
@@ -184,9 +183,6 @@ void Game::renderPeople(){
         return;
     }
     bool classView=active==Page::ClassSelect||active==Page::Grade||active==Page::Lesson;
-    if(active==Page::Epilogue){
-        hero.pos={-.88f,-5.75f,0};hero.angle=pi-.24f;hero.move=Move::Intro;hero.t=.45f+.084f*std::sin(sceneTime*.81f);
-    }
     if(classView){
         auto pos=stations[selectedPupil];float direction=pos.x>0?1.f:-1.f;
         hero.pos=pos-V{direction*.87f,0,0};hero.angle=direction*pi*.5f;

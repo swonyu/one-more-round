@@ -10,6 +10,8 @@ struct Solid { V center, half; }; // Axis aligned half extents
 struct Hall {
     Venue venue=Venue::Gym;
     bool paid=false;
+    int lastMorning=-1;
+    void finish(int branch);
     Mesh fixed;
     std::vector<Solid> solids;
     std::vector<Light> lights;

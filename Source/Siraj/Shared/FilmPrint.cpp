@@ -12,13 +12,14 @@ void Press::film(Game& g){
     rect(l,t,ww,82-t,Ink(0x040505));
     shade(l,645,ww,317,black.fade(0),black.fade(lock?1.f:.91f),true);
     rect(l,959,ww,121-t,Ink(0x040505));
-    const Text day=intro?"YOKOHAMA":"DAY "+two(g.day()+1);
-    const Text chapter=intro?"05:12     /     TIDEWAY GYM":upper(g.contract().chapter);
+    const bool ending=g.page==Page::AfterBell;
+    const Text day=ending?(g.finishBranch()==1?"TWO DAYS LATER":"THE NEXT MORNING"):intro?"YOKOHAMA":"DAY "+two(g.day()+1);
+    const Text chapter=ending?g.lastPlace():intro?"05:12     /     TIDEWAY GYM":upper(g.contract().chapter);
     stamp(*this,94,40,16,red,-.36f);
     float labelWidth=type(day,130,30,20,F::Condensed,chalk,2.2f);
     rect(150+labelWidth,31,2,18,ash.fade(.71f));
     type(chapter,174+labelWidth,33,15,F::Condensed,ash,2.06f);
-    const int count=intro?3:2;
+    const int count=(intro||ending)?3:2;
     const float spacing=69.f,start=1840.f-count*spacing;
     for(int i=0;i<count;++i){
         slant(start+i*spacing,38,60,5,3,chalk.fade(.23f));

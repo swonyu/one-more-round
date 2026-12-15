@@ -55,10 +55,10 @@ inline void InstallMoriLocks(FRoundSession& Session,USkeletalMeshComponent* Head
         auto* Dye=UMaterialInstanceDynamic::Create(Slot.Material.Get(),Layer);
         if(!Dye) continue;
         const bool Silver=Slot.SlotName==FName(TEXT("MoriSilver"));
-        Dye->SetScalarParameterValue(TEXT("hairMelanin"),Silver?.37f:.975f);
+        Dye->SetScalarParameterValue(TEXT("hairMelanin"),Silver?.715f:.969f);
         Dye->SetScalarParameterValue(TEXT("hairRedness"),.03f);
-        Dye->SetScalarParameterValue(TEXT("HairRoughness"),Silver?.46f:.421f);
-        Dye->SetScalarParameterValue(TEXT("WhiteAmount"),Silver?.66f:0.f);
+        Dye->SetScalarParameterValue(TEXT("HairRoughness"),Silver?.61f:.548f);
+        Dye->SetScalarParameterValue(TEXT("WhiteAmount"),Silver?.218f:0.f);
         Dye->SetScalarParameterValue(TEXT("MelaninVariationFine"),Silver?.07f:.044f);
         Dye->SetScalarParameterValue(TEXT("MelaninVariationRough"),Silver?.13f:.055f);
         Layer->SetMaterial(I,Dye);

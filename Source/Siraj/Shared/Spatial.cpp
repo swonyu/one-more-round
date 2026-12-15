@@ -884,8 +884,8 @@ struct Direction {
         d.night = g.day();
         d.venue = g.hall.venue;
         d.paid = g.career.paid();
-        d.won = scene == Page::Epilogue ? g.finalWin() : g.bout.winner == 0;
-        d.pupil = scene == Page::Epilogue || (scene == Page::Ring && g.bout.fighter[1].actor == 1);
+        d.won = (scene == Page::Epilogue || scene == Page::AfterBell) ? g.finalWin() : g.bout.winner == 0;
+        d.pupil = scene == Page::Epilogue || scene == Page::AfterBell || (scene == Page::Ring && g.bout.fighter[1].actor == 1);
         d.practice = g.bout.practice;
         d.round = g.bout.round;
         int best = 0;
@@ -927,7 +927,7 @@ struct Direction {
             case Page::Break: d.part = Passage::Interval; break;
             case Page::Verdict:
             case Page::Receipt: d.part = Passage::Decision; break;
-            case Page::Epilogue: d.part = Passage::Dawn; break;
+            case Page::AfterBell: case Page::Epilogue: d.part = Passage::Dawn; break;
             default: break;
         }
         return d;

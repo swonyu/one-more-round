@@ -7,7 +7,7 @@ void Game::checkpoint(){
 }
 void Game::startCareer(){
     career={};career.has=true;
-    trainingMode=false;exhibition=false;story=0;
+    trainingMode=false;exhibition=false;story=0;holdDialogue=false;
     walking=entrance;heading=viewAngle=0;
     buildWorld(Venue::Gym);switchTo(Page::Opening);checkpoint();
     sound(Sound::PageTurn);
@@ -15,8 +15,8 @@ void Game::startCareer(){
 void Game::resumeCareer(){
     if(!career.has)return;
     trainingMode=false;exhibition=false;
+    if(career.completed){finishSeason();return;}
     buildWorld(Venue::Gym);walking=entrance;heading=viewAngle=0;
-    if(career.completed){switchTo(Page::Epilogue);return;}
     enterGym(true);
 }
 void Game::morning(){
@@ -200,8 +200,6 @@ void Game::pay(){
     sound(Sound::Coin);switchTo(Page::Receipt);checkpoint();
 }
 void Game::settle(){
-    if(career.completed){
-        buildWorld(Venue::Gym);walking=entrance;heading=0;story=0;switchTo(Page::Epilogue);
-    }else morning();
+    if(career.completed)finishSeason();else morning();
 }
 } // namespace siraj

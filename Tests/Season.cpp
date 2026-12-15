@@ -353,11 +353,11 @@ struct Season {
         enter.pressed = enter.held = Accept;
         enter.pad = enter.playStation = pad;
         fresh.advance(2.0*Game::step, enter);
-        check(fresh.page == (done ? Page::Epilogue : Page::Gym) && fresh.serialize() == saved,
+        check(fresh.page == (done ? Page::AfterBell : Page::Gym) && fresh.serialize() == saved,
               "resume destination or duplicate payment");
         ++receipts;
         tap(pad ? ReturnTo : Accept);
-        expect(done ? Page::Epilogue : Page::Morning, "live settlement");
+        expect(done ? Page::AfterBell : Page::Morning, "live settlement");
         if (!done) dialogue();
         check(game.serialize() == saved, "settlement changed paid record");
         if (pad) {
@@ -420,6 +420,34 @@ struct Season {
         check((c.favors | c.receipts) == 63 && !(c.favors & c.receipts) &&
               c.students == (paid ? 12 : 3) && c.runDays == (pad ? 8 : 0), "season totals");
         check(receipts == nights && remembered == 7, "resume count or missing Ren lesson");
+        const auto finished = game.serialize();
+        expect(Page::AfterBell, "last scene");
+        check(game.hall.lastMorning == (paid?2:0)+(finalVictory?1:0) &&
+              game.speaker() == -1 && game.story == 0 && game.inDialogue(), "final scene set");
+        assets.print.frame(game, 1600, 900);
+        check(game.hotspots.size() == 4, "ending playback controls");
+        if (pad) {
+            tap(ReturnTo);
+        } else {
+            tap(LightHit);
+            for(int i=0;i<770;++i)frame();
+            check(game.story==0 && game.holdDialogue, "end insert hold");
+            tap(Accept);
+            check(game.story==1 && game.speaker()==game.lastPartner(), "last student line");
+            tap(PauseGame);
+            expect(Page::Pause,"last scene pause");
+            float frozen=game.sceneAge();
+            for(int i=0;i<120;++i)frame();
+            check(game.sceneAge()==frozen, "pause advanced final shot");
+            tap(ReturnTo);
+            expect(Page::AfterBell,"return to final shot");
+            tap(Accept);
+            check(game.story==2 && game.speaker()==0,"coach reply");
+            tap(LightHit);
+            for(int i=0;i<900 && game.page==Page::AfterBell;++i)frame();
+        }
+        expect(Page::Epilogue,"last scene exit");
+        check(game.serialize()==finished,"epilogue duplicated final payout");
         assets.print.frame(game, 1600, 900);
         check(game.hotspots.size() == 2 && !assets.print.points.empty(), "epilogue controls");
         tap(Accept);

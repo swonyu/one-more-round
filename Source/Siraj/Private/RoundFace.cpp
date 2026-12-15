@@ -215,7 +215,7 @@ void FRoundSession::AnimateFaces(){
                 (1.f-smooth(clamp((Distance-3.6f)/1.2f)));
             const bool Aya=i==2;
             const bool Portrait=(i==0||Aya)&&!Exert;
-            const bool Talking=Scene==Page::Morning;
+            const bool Talking=Scene==Page::Morning||Scene==Page::AfterBell;
             const float Open=FMath::Clamp(1.f-X.Blink,0.f,1.f)*(1.f-X.Pain);
             X.UpperLid=Portrait?(Aya?.17f:.155f)*Open:0.f;
             X.Widen=Portrait?(Aya?.057f:.055f)*Open:0.f;
@@ -225,7 +225,7 @@ void FRoundSession::AnimateFaces(){
             if(Portrait){
                 X.Alert=Aya?0.f:.036f;
                 if(Talking&&Aya)X.LookDown=0.f;
-                if(Talking&&i==0&&Story.morningCast()==2)X.LookDown=.068f;
+                if(Talking&&i==0&&(Scene==Page::AfterBell?Story.lastPartner():Story.morningCast())==2)X.LookDown=.068f;
             }
             if(IsCheck&&i==0&&(Frames==48||Frames==390||Frames%600==0)){
                 const auto Eye=Person.Mesh->GetSocketLocation(TEXT("FACIAL_L_Eye"));

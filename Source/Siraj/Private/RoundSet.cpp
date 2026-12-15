@@ -268,7 +268,7 @@ void FRoundSession::RenderSet(){
     Lens->SetActorLocationAndRotation(Point(V0.eye),Axes(V0.target-V0.eye).Rotation());
     Cam->SetFieldOfView(FMath::RadiansToDegrees(2.f*FMath::Atan(FMath::Tan(FMath::DegreesToRadians(.5f*V0.fov))*Story.aspect)));
     const auto Page0=Story.scenePage();
-    const bool Close=Page0==Page::Visit||Page0==Page::Opening||Page0==Page::Epilogue||Page0==Page::Morning||Page0==Page::Walkout||Page0==Page::Verdict;
+    const bool Close=Page0==Page::Visit||Page0==Page::Opening||Page0==Page::Epilogue||Page0==Page::AfterBell||Page0==Page::Morning||Page0==Page::Walkout||Page0==Page::Verdict;
     auto& PP=Cam->PostProcessSettings;
     const bool Boxing=Page0==Page::Ring||Page0==Page::Break||Page0==Page::Lesson||Page0==Page::ClassSelect;
     PP.DepthOfFieldFocalDistance=Close||Boxing?float(Point(V0.target-V0.eye).Size()):0;
