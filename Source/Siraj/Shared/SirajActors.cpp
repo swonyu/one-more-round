@@ -1954,7 +1954,8 @@ void winding(Mesh& m,const Person& who,const Frame& wrist,float side,float shape
 // the exact front and back armhole vertices. All dimensions are metres.
 void nativeShoulder(Mesh& m,const Person& who,const Rig& rig,int i,
                     const ArmOpening& opening,const ArmCurve& curve) {
-    constexpr bool sleeve=true;
+    // The coach and his first pupil wear matching cutaway training tops.
+    const bool sleeve=who.id!=0&&who.id!=1;
     const Chain& arm=rig.arms[i];
     const Frame& socket=opening.socket;
     const float side=opening.side;
@@ -1975,17 +1976,33 @@ void nativeShoulder(Mesh& m,const Person& who,const Rig& rig,int i,
     const V outward=socket.x*side;
     const int radial=sleeveSteps(who);
     const int capRows=who.density(5,7,10);
-    const int bandRows=sleeve?7:5;
+    const int bandRows=sleeve?7:8;
     const int rows=bandRows+capRows;
     const size_t first=m.v.size();
     // The missing upper end spans 46 to 51 percent of the bind length.
     // The inside of the hem turns back into the arm, sealing oblique views.
-    const float cuff=sleeve?.626f:.599f;
+    const float cuff=sleeve?.626f:.69f;
     const float start=.395f;
     auto section=[&](float fraction,V direction,float ease) {
         const float spin=roll*(.22f+.78f*fraction);
         const V y=front*std::cos(spin)+cross(axis,front)*std::sin(spin);
         const V x=cross(y,axis)*side;
+        if(!sleeve) {
+            // The measured upper cut is oblique. Its centre moves inward,
+            // and the triceps extends behind the shallower outer deltoid.
+            const float h=fraction-.5f, s=dot(direction,x), c=dot(direction,y);
+            const float c2=c*c-s*s,s2=2*s*c;
+            const float c3=c*c2-s*s2,s3=s*c2+c*s2;
+            const float profile=.07335f-.0037f*c+.0024f*s+.00425f*c2-.00415f*s2+
+                                .00245f*c3+.00145f*s3+.0005f*(c2*c2-s2*s2)+.0016f*c2*s2;
+            const float taper=h*(.031f+.006f*c-.003f*s);
+            const V offset=x*(.026f-.024f*h)-y*(.0075f-.0015f*h);
+            const float frontPad=.0054f*sq(clamp(c));
+            const float margin=(.0041f+frontPad+.112f*(1/std::cos(pi/radial)-1))*
+                               (1-ramp(fraction,.51f,.63f));
+            return arm.a+axis*(curve.upperLength*fraction)+
+                   (offset+direction*(profile-taper+margin+ease))*mass;
+        }
         const float atCuff=ramp(fraction,.46f,.63f);
         const float rx=.080f-.004f*atCuff,ry=.089f-.004f*atCuff;
         const float angular=.082f*(1/std::cos(pi/radial)-1);
@@ -2009,12 +2026,12 @@ void nativeShoulder(Mesh& m,const Person& who,const Rig& rig,int i,
                 const float crease=.0011f*std::sin(5*tau*u+3*v)*std::sin(pi*stations[row]);
                 return Point{section(station,direction,lip[row]+crease),tone(who.top,shade[row])};
             }
-            // Ease the lower rim into the native bicep. The folded edge
-            // normals are corrected below so the join has no dark rim.
-            constexpr float stations[]={0,.138f,.315f,.488f,.726f,1};
-            constexpr float taper[]={-.037f,-.011f,-.001f,0,0,0};
-            return Point{section(mix(cuff,start,stations[row]),direction,taper[row]),
-                         tone(who.skin,.788f-.056f*clamp(-high))};
+            // Cross the skin over several rows, away from the open cut.
+            const float station=mix(cuff,start,float(row)/bandRows);
+            const float sink=.014f*ramp(station,.555f,cuff);
+            Paint skin=tone(who.skin,.789f-.042f*clamp(-high));
+            skin.gloss=-.594f;
+            return Point{section(station,direction,-sink),skin};
         }
         const float t=float(row-bandRows)/capRows;
         const float belly=std::sin(pi*t);
@@ -2037,14 +2054,16 @@ void nativeShoulder(Mesh& m,const Person& who,const Rig& rig,int i,
         const float groove=ridge(cs-.52f+.18f*t,.196f)+.79f*ridge(-cs-.56f,.232f);
         const float sculpt=head*(.0051f*belly-.0033f*groove-.003f*bump(t-.17f-.15f*sq(cs),.12f));
         p+=normal*(belly*sculpt);
-        Paint skin=tone(who.skin,.788f+8*sculpt-.085f*sq(t)-.056f*clamp(-high));
-        skin.gloss+=.05f*belly*head;
+        Paint skin=tone(who.skin,.789f+5*sculpt-.072f*sq(t)-.042f*clamp(-high));
+        skin.gloss=-.594f+.065f*belly*head;
         return Point{p,skin};
     });
-    if(!sleeve) for(int column=0;column<=radial;++column) {
-        const size_t index=first+size_t(column);
-        const V n=m.v[index+size_t(3*(radial+1))].n;
-        for(int row=0;row<3;++row) m.v[index+size_t(row*(radial+1))].n=n;
+    // The sunken edge is hidden. Light the visible blend as a continuation
+    // of the biceps instead of shading the slope into the underlying mesh.
+    if(!sleeve) for(int row=0;row<=5;++row) for(int column=0;column<=radial;++column) {
+        auto& normal=m.v[first+size_t(row*(radial+1)+column)].n;
+        const V radialNormal=unit(normal-axis*dot(normal,axis));
+        normal=unit(radialNormal+axis*.112f);
     }
 }
 
@@ -2523,8 +2542,22 @@ void singlet(Mesh& m,const Person& who,const Rig& rig) {
         auto point=neck.section(a,neck.cut(cs),who);
         return point.xyz+neck.frame.dir({.001f*std::sin(a),.001f*cs,0});
     };
-    panel(m,Frame{},cols,who.density(6,10,14),true,{.407f,.169f},[&](float u,float v) {
+    // The fitted heads already carry continuous skin below the jaw.
+    // Turn the shirt edge in under that mesh, leaving its throat exposed.
+    const bool facing=neck.native&&(who.id==0||who.id==2);
+    // Keep the return inside the throat as the head turns. The upper
+    // point is between the two measured neck_02 centres in head space.
+    const V throat=relativeTo(neck.frame,rig.head.at(0,-.021f,-.114f));
+    const V seat=mix(V{0,.033f,.048f},throat,.56f);
+    panel(m,Frame{},cols,who.density(6,10,14),true,{.407f,facing?.063f:.169f},[&](float u,float v) {
         float a=u*tau;
+        if(facing) {
+            float sn=std::sin(a),cs=std::cos(a);
+            V rim=neckPoint(a);
+            V inner=neck.frame.at(seat.x+.006f*sn,seat.y+.006f*cs,.048f);
+            V fold=mix(rim,inner,v)+neck.frame.z*((seat.z-.048f)*sq(sq(v))-.0065f*std::sin(pi*v));
+            return Point{fold,tone(who.top,.78f-.37f*ramp(v,.03f,.51f))};
+        }
         float h=mix(neck.cut(std::cos(a))-.012f,neck.length,v);
         return neck.section(a,h,who);
     });

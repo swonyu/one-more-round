@@ -16,8 +16,8 @@ constexpr LastMorning endings[]={
      "We waited for the first train. Figured you’d hear it from the gym.",
      "The next one takes forty seconds to pass. Show me that last round again.",1},
     {"ABOVE THE BAKERY","Two days after I handed back the keys, Aya found us a room above a bakery.",
-     "We’ve got four mats, a bell and the champion of Yokohama. What goes up first?",
-     "The bell. I promised the baker the first round was his.",2},
+     "You promised the baker the first round. You know he starts at four?",
+     "I know. I’ve been buying his bread on the way to the gym for twelve years.",2},
     {"TIDEWAY GYM","Ren brought his belt in at six. He put it beside the shoes from his first lesson.",
      "I thought you threw these out when I went up a size.",
      "I kept them for the next kid. Nobody else had feet that small.",1},
@@ -47,7 +47,7 @@ V Game::lastMark(int id)const {
     V stage=career.paid()?V{0,-6.17f,0}:V{0,-.22f,0};
     if(id==0)return stage+V{.83f,-.02f};
     if(id==lastPartner())return stage+V{-.76f,.055f};
-    return stage+(id==2?V{-.43f,1.205f}:V{.788f,1.56f});
+    return stage+(id==2?V{-1.347f,1.118f}:V{.574f,1.723f});
 }
 Pose Game::lastActor(int id)const {
     Pose p{};
@@ -57,7 +57,7 @@ Pose Game::lastActor(int id)const {
     p.t=std::fmod(p.time*.238f+.15f*id,1.f);
     if(finishBranch()==0&&id>1){
         p.angle=yaw(V{0,-.3f}-p.pos);
-        p.move=Move::Breathe;
+        p.t=std::fmod(p.time*.185f+.21f*id,1.f);
     }
     return p;
 }
@@ -68,9 +68,9 @@ View Game::lastShot()const {
     if(scenePage()==Page::Epilogue){
         V center=mix(student,coach,.5f);
         // The record and the two menu entries occupy the left 38 percent.
-        V eye=center+V{-.495f+.027f*std::sin(.37f*t),-2.536f,1.43f+lift};
-        float lens=2.f*std::atan(.777f/std::max(1.2f,aspect))*180.f/pi;
-        return {eye,center+V{-.544f,0,1.206f},std::max(42.f,lens)};
+        V eye=center+V{-.489f+.027f*std::sin(.37f*t),-2.502f,1.43f+lift};
+        float lens=2.f*std::atan(.856f/std::max(1.2f,aspect))*180.f/pi;
+        return {eye,center+V{-.71f,0,1.206f},std::max(47.f,lens)};
     }
     if(story==0){
         if(finishBranch()==3){

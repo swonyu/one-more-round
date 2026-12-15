@@ -55,7 +55,8 @@ if(kind >= 19.5) {
     base *= tint*tint;
     ao=lerp(1.,textile.a,.6*strength);
     rough=lerp(rough,relief.b,(kind==14?.46:.37)*strength);
-    if(kind==14)rough=.395+(relief.b-.47)*.44;
+    // A negative skin UV1.y is explicit base roughness for the bare shoulder.
+    if(kind==14)rough=(PageData.y<0. ? -PageData.y : .395)+(relief.b-.47)*.44;
     micro = (relief.rg-.5)*1.65*strength;
 
     // Harbor.cpp and MaterialAddress.h use east, north and height in metres.

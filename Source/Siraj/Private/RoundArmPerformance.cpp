@@ -73,7 +73,7 @@ struct FArmBinding
     }
 };
 
-enum class EArmPart : uint8 {Inherit,Root,Shoulder,Upper,Fore,Hand,UpperTwist,ForeTwist,Digit};
+enum class EArmPart : uint8 {Inherit,Root,Shoulder,Upper,Fore,Hand,UpperTwist,ForeTwist,ElbowTip,ElbowSide,Digit};
 struct FArmLink
 {
     int32 Parent=INDEX_NONE;
@@ -120,6 +120,11 @@ struct FRingArmsNode final : FAnimNode_Base
             }
             if(Name.StartsWith(TEXT("upperarm_twist_"))||Name.StartsWith(TEXT("lowerarm_twist_"))) {
                 Link.Part=Name.StartsWith(TEXT("lowerarm"))?EArmPart::ForeTwist:EArmPart::UpperTwist;
+                Link.Side=Name.EndsWith(TEXT("_r"))?1:0;
+            }
+            if(Name.StartsWith(TEXT("lowerarm_bck_"))||Name.StartsWith(TEXT("lowerarm_in_"))||
+               Name.StartsWith(TEXT("lowerarm_out_"))) {
+                Link.Part=Name.StartsWith(TEXT("lowerarm_bck_"))?EArmPart::ElbowTip:EArmPart::ElbowSide;
                 Link.Side=Name.EndsWith(TEXT("_r"))?1:0;
             }
             for(int32 I=0;I<2;++I) for(int32 D=0;D<ringarm::digits;++D)
@@ -171,6 +176,13 @@ struct FRingArmsNode final : FAnimNode_Base
             case EArmPart::ForeTwist:
                 Motion=Side.twist(Link.Part==EArmPart::ForeTwist,Point,Bind[I],Frame.arm[I]);
                 break;
+            case EArmPart::ElbowTip:
+            case EArmPart::ElbowSide:
+                if(Frame.fitElbows) {
+                    Motion=Side.elbowSkin(Link.Part==EArmPart::ElbowTip,Point,Bind[I],Frame.arm[I]);
+                    break;
+                }
+                [[fallthrough]];
             case EArmPart::Inherit:
                 Component[K]=Output.Pose[Index]*Component[Link.Parent];
                 continue;
@@ -296,7 +308,7 @@ void PoseRingArms(FRoundSession& Session,int32 Id,bool Live,int32 Tier)
     if(Live&&Take.externalArms) {
         const float Scale=Take.frame.scale;
         const auto& S=Take.joints;
-        Instance->Frame=ringarm::snapshot(S,Scale);
+        Instance->Frame=ringarm::snapshot(S,Scale,Id);
         if(Instance->Frame.active) {
             const V Midpoint=(S.shoulders[0]+S.shoulders[1])*.5f;
             const FVector Origin=Vector(ringarm::ue(Midpoint))*100.-Vector(ringarm::center)*double(Scale);

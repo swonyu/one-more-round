@@ -443,12 +443,12 @@ struct Builder {
     void baths();
     void noodles();
     void store();
-    void shell(Face f,float w,float h,float depth,Paint wall,int levels,int sides=7,float opening=0,float clearance=3.32f);
+    void shell(Face f,float w,float h,float depth,Paint wall,int levels,int sides=7,float opening=0,float clearance=3.32f,float jambDepth=.149f);
     void windows(Face f,float w,float h,int levels,int seed,bool balconies=false);
     void rowShop(Face f,float w,float depth,int levels,int style,const char* name);
     void shopGlass(Face f,float w,float h,int panes,Paint frame,bool open=false);
     void canopy(Face f,float w,float depth,Paint p,float drop=.29f);
-    void awning(Face f,float w,float depth,Paint p,int cuts);
+    void awning(Face f,float w,float depth,Paint p,int cuts,bool stitched=false);
     void service(Face f,float w,float height);
     void cooler(Face f,float width=1);
     void shutter(Face f,float width,float height,Paint p);
@@ -477,6 +477,8 @@ struct Builder {
     void enamelLamp(Face f,float size);
     void build();
 };
+
+#include "MorningCatch.inl"
 
 void Builder::shadow(V c,V x,V y,Paint ground,float strength){
     // A narrow baked contact term for small supports. Directional and local
@@ -829,7 +831,7 @@ void Builder::windows(Face f,float w,float h,int levels,int seed,bool balconies)
     }
 }
 
-void Builder::shell(Face f,float w,float h,float depth,Paint wall,int levels,int sides,float opening,float clearance){
+void Builder::shell(Face f,float w,float h,float depth,Paint wall,int levels,int sides,float opening,float clearance,float jambDepth){
     solid(f,0,h*.5f,-depth*.5f+.035f,w+.12f,h,depth+.21f);
     auto wallPanel=[&](Face side,float span){
         side.blend(0,h*.5f,0,span,h,tint(wall,.69f),wall);
@@ -850,7 +852,7 @@ void Builder::shell(Face f,float w,float h,float depth,Paint wall,int levels,int
         f.box(0,clearance+.17f,-.5f*depth,w,.329f,depth,coal);
         f.blend(0,clearance*.5f,-depth+.074f,w,clearance,ink,tint(wall,.51f));
         for(float s:{-1.f,1.f}){
-            f.box(s*(opening*.5f+.042f),clearance*.5f,.069f,.145f,clearance,.149f,iron);
+            f.box(s*(opening*.5f+.042f),clearance*.5f,.069f,.145f,clearance,jambDepth,iron);
         }
     }else wallPanel(f,w);
     windows(f,w,h,levels,rng.integer(9000),false);
@@ -925,7 +927,7 @@ void Builder::canopy(Face f,float w,float depth,Paint p,float drop){
     solid(f,0,-drop*.5f-.061f,depth*.5f,w,drop+.28f,depth+.09f);
 }
 
-void Builder::awning(Face f,float w,float depth,Paint p,int cuts){
+void Builder::awning(Face f,float w,float depth,Paint p,int cuts,bool stitched){
     canopy(f,w,depth,p,.32f);
     // Cloth valance, back folds and a short split at each door.
     float dx=w/cuts;
@@ -933,6 +935,10 @@ void Builder::awning(Face f,float w,float depth,Paint p,int cuts){
         float x=(i+.5f-cuts*.5f)*dx,drop=rng.real(.303f,.442f);
         float shift=rng.real(-.035f,.035f);
         Paint cloth=tint(p,rng.real(.82f,1.1f));
+        if(stitched){
+            catchMarket::curtain(f,x,dx,depth,drop,shift,cloth);
+            continue;
+        }
         V a=f.at(x-dx*.495f,-.51f,depth),b=f.at(x+dx*.495f,-.51f,depth);
         V c=f.at(x+dx*.467f+shift,-.51f-drop,depth+.032f);
         V d=f.at(x-dx*.467f+shift,-.51f-drop,depth+.032f);
@@ -1008,6 +1014,10 @@ void Builder::rowShop(Face f,float w,float depth,int levels,int style,const char
     constexpr Paint paint[]={teal,indigo,plum,oak,iron,red};
     float h=3.63f+(levels-1)*(2.87f+.13f*(style%3));
     Paint color=paint[style%6];
+    if(style==catchMarket::fishShop){
+        catchMarket::fishCounter(*this,f,w,depth,h,shades[style%6],levels,name);
+        return;
+    }
     shell(f,w,h,depth,shades[style%6],levels);
     if(style%4==2){
         shutter(f.offset(-w*.136f,0),w*.56f,2.57f,zinc);
@@ -1127,6 +1137,7 @@ void Builder::gym(){
     f.box(0,.012f,.309f,3.066f,.029f,.671f,basalt);
     for(int j=-8;j<=8;j++)f.patch(j*.166f,.016f,.655f,.052f,.027f,silver);
     bench(f.offset(5.985f,0,.511f),2.246f);
+    catchMarket::benchCatch(f.offset(5.985f,0,.511f));
     pot(f.at(-2.83f,0,.579f),.79f,0);
     pot(f.at(-3.432f,0,.472f),.647f,2);
     menuBoard(f.offset(-3.98f,0,.823f),"CLASS");
@@ -1868,7 +1879,7 @@ void Builder::noodles(){
         m.ball(p-up*.019f,{.084f,.084f,.078f},light(milk,.83f),10,5);
     }
     f.box(0,2.841f,-1.414f,5.108f,.058f,.163f,amber);
-    awning(f.offset(0,3.074f),8.91f,1.162f,plum,11);
+    awning(f.offset(0,3.074f),8.91f,1.162f,catchMarket::madder,11,true);
     plaque(f.offset(0,3.592f,.114f),6.112f,.694f,"NIGHT NOODLES",teak,light(milk,.33f));
     for(float s:{-1.f,1.f}){
         f.box(s*3.4f,2.656f,.689f,1.688f,.066f,.067f,oak);
@@ -1954,17 +1965,7 @@ void Builder::crates(Face f,int stack,bool catchOfDay){
         if(j==0)continue;
         for(float s:{-1.f,1.f})base.patch(s*.329f,.103f,.248f,.042f,.181f,tint(p,1.15f));
     }
-    if(catchOfDay){
-        Face table=f.offset(0,stack*.273f+.005f);
-        table.box(0,0,0,.704f,.013f,.457f,{0xb3c9ca,.034f,.571f,S::Glass});
-        for(int k=-1;k<=1;k++){
-            V a=table.at(-.036f,.052f,.141f*k);
-            Paint body{0x79959e,0,.628f,S::Metal};
-            m.ball(a,f.n.x?V{.062f,.206f,.058f}:V{.206f,.062f,.058f},body,6,4);
-            m.tri(a+f.u*.12f,a+f.u*.309f+f.n*.056f,a+f.u*.309f-f.n*.056f,tint(body,.739f));
-            m.ball(a-f.u*.132f+up*.043f,{.016f,.016f,.016f},ink,5,3);
-        }
-    }
+    if(catchOfDay)catchMarket::iced(f.offset(0,stack*.273f));
     solid(f,0,stack*.137f,0,.798f,stack*.275f+(catchOfDay?.211f:0.f),.544f);
 }
 
@@ -2027,7 +2028,7 @@ void Builder::market(){
                 Face crate=bay.offset(.837f*(k-(samples-1)*.5f),.908f,-.162f);
                 crates(crate,1,fish);
             }
-            awning(bay.offset(0,3.519f),step-.071f,1.025f,fish?orange:indigo,5);
+            awning(bay.offset(0,3.519f),step-.071f,1.025f,fish?orange:indigo,5,fish);
             bay.box(0,3.148f,-.879f,1.936f,.079f,.192f,milk);
             enamelLamp(bay.offset(.672f,3.302f,-.437f),.941f);
             bay.patch(0,2.152f,-1.694f,.962f,.421f,butter);
@@ -2175,7 +2176,7 @@ void Builder::neighborhood(){
     constexpr Shop northFronts[]={
         {-68.481f,-6.57f,5.441f,15.24f,2,9,"BREAD"},
         {-46.612f,-6.55f,4.212f,14.191f,3,1,"FLATS"},
-        {-31.382f,-6.521f,6.669f,15.487f,3,5,"LAUNDRY"},
+        {-31.382f,-6.521f,6.669f,15.487f,3,catchMarket::fishShop,"FRESH FISH"},
         {22.336f,-6.418f,9.218f,15.487f,4,0,"BOOKS"},
         {31.729f,-6.638f,5.862f,15.014f,3,6,"BIKES"},
         {50.228f,-6.679f,10.118f,15.341f,2,4,"HARBOR INN"},
@@ -2377,6 +2378,7 @@ void Builder::tree(V p,float scale,int variety){
     Paint bark={0x5c4534,0,.16f,S::Wood};
     Paint canopyColor=variety==0?Paint(0xc56f2d,0,.15f,S::Leaf):
                       variety==1?Paint(0x8b9549,0,.18f,S::Leaf):Paint(0xb04724,0,.17f,S::Leaf);
+    bool close=p.x<0&&p.x>-36&&std::abs(p.y)<7;
     float lift=std::max(.24f,2.652f-2.08f*scale);
     V elbow=p+V{.092f,-.186f,2.08f}*scale+up*lift;
     V crown=p+V{-.184f,.269f,4.269f}*scale+up*lift;
@@ -2404,13 +2406,15 @@ void Builder::tree(V p,float scale,int variety){
                 float extension=rng.real(.71f,1.061f);
                 V b=k==8?root+east*radius:root+(d*extension+up*rng.real(-.167f,.27f))*radius;
                 Paint color=tint(canopyColor,rng.real(.786f,1.225f));
-                m.tri(underside,b,a,low);
-                m.tri(top,a,b,color);
+                if(close)catchMarket::leafMass(m,root,underside,top,a,b,low,color);
+                else {m.tri(underside,b,a,low);m.tri(top,a,b,color);}
                 for(int l=0;l<3;l++){
                     V leaf=mix(a,b,rng.real(.023f,.943f))+up*(radius*rng.real(-.122f,.243f));
                     V u=unit(a-b)*(radius*rng.real(.097f,.287f));
                     V v=(d*rng.real(.116f,.401f)+up*rng.real(-.378f,.141f))*radius;
-                    m.tri(leaf-u,leaf+u,leaf+v,tint(color,rng.real(.676f,1.199f)));
+                    auto dye=tint(color,rng.real(.676f,1.199f));
+                    if(close)catchMarket::sprig(m,root,a,b,leaf,u,v,l,dye);
+                    else m.tri(leaf-u,leaf+u,leaf+v,dye);
                 }
                 a=b;
             }
@@ -2782,6 +2786,11 @@ void Builder::skyline(){
     // The office buildings on the far bank are silhouettes with horizontal
     // bands of office light, broken roof profiles and grouped window mullions.
     auto office=[&](V base,float w,float depth,float height,int id){
+        // Low warehouses behind the west crane leave a strip of visible sky.
+        if(base.x< -80&&std::abs(base.y)<14){
+            base.x-=12.f;
+            height=base.y<0?4.422f:6.581f;
+        }
         Paint faceColor=tint(id%3==0?stone:pewter,rng.real(.73f,1.06f));
         m.box(base+up*(height*.5f),{w,depth,height},faceColor);
         int floors=std::max(2,int(height/3.217f));
@@ -2968,6 +2977,7 @@ void Builder::horizon(){
         auto peak=[&](int i){
             float a=tau*(i%96)/96;
             float z=23.441f+band*12.16f+7.841f*std::sin(5.716f*a)+4.215f*std::cos(13.937f*a)+6.149f*std::cos(23.913f*a);
+            z*=1-.762f*smooth((-std::cos(a)-.928f)*17.f);
             return compass(a)*(201.f+band*32.f)+up*z;
         };
         for(int j=0;j<96;j++){
@@ -3003,6 +3013,9 @@ void Builder::build(){
     waterfront();
     skyline();
     horizon();
+    catchMarket::gantry(*this);
+    catchMarket::serviceWires(m);
+    catchMarket::runoff(*this);
 }
 
 float cycle(float t){

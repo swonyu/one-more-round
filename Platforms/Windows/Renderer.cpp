@@ -162,7 +162,7 @@ Frame lighting(const Game& game, const Passes& passes) {
             exposure = .82f;
             break;
     }
-    const bool portrait = game.scenePage() == Page::Opening || game.scenePage() == Page::Morning ||
+    const bool portrait = game.inDialogue() ||
                           game.scenePage() == Page::Epilogue || game.scenePage() == Page::Walkout ||
                           game.scenePage() == Page::Verdict;
     const Page page = game.scenePage();

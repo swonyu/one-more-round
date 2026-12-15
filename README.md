@@ -27,6 +27,16 @@ Local MetaHuman assemblies, third-party engine files, shader caches, packaged bu
 
 For a local Shipping build, run the package command on each target OS after setup. Supply a new empty directory with the output option if a prior build already exists. Signing, hardware testing, distribution and Steam submission are separate steps. The Direct3D 11 Windows companion has its own [build and input notes](Platforms/Windows/README.md).
 
+## Offline checks
+
+On macOS, run the seven checks with Python 3.9 or newer, clang++ with C++20 support, ffmpeg with libx264 and ffprobe.
+
+```sh
+python3 Tools/Build/check.py
+```
+
+This builds the gameplay code and runs the save recovery, spatial audio, scene, route, street traffic, season and recording tests in a fresh temporary directory. To inspect the four endings, add `-f EndingFixtures` with a new directory name. The runner exports synthetic journals and their checksums. It never needs a player's save folder. The day and tournament replays exercise simulated input. The packaged game and physical controller require separate checks.
+
 ## Play
 
 | Action | Keyboard | DualSense |

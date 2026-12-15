@@ -34,6 +34,73 @@ static void checkPaused(Game& g){
     post(g,ReturnTo);post(g,ReturnTo);
     check(g.page==start&&time==g.age&&len(g.shot().eye-v.eye)<1e-6f,"resume jumped");
 }
+// Synthetic completed records exercise both sides of the exact rent cutoff.
+// Season separately earns all four outcomes and reloads the two disk slots.
+static void replayEnding(Press& press,int branch){
+    Game fixture;
+    fixture.career.has=fixture.career.completed=true;
+    fixture.career.night=fixture.career.attempts=nights;
+    fixture.career.cash=branch<2?rent-1:rent;
+    fixture.career.wins=branch&1;
+    fixture.career.record=(branch&1)<<(nights-1);
+    fixture.prefs.hud=fixture.prefs.contrast=1;
+    const auto snapshot=fixture.serialize();
+    Game g;
+    check(g.restore(snapshot),"completed record rejected");
+    check(g.menu().front().name=="LAST CHAPTER","completed title action");
+    post(g,Use);
+    check(g.page==Page::AfterBell&&g.hall.lastMorning==branch&&g.story==0,
+          "last chapter on the rent boundary");
+    const int partner=branch==1?2:1;
+    const char* location=branch==0?"BAYSIDE STATION":branch==1?"ABOVE THE BAKERY":"TIDEWAY GYM";
+    check(g.lastPartner()==partner&&std::string_view(g.lastPlace())==location,"wrong ending cast or location");
+
+    // Use window pixels at 16:10, including the vertical offset of the HUD.
+    auto pointer=[&](float x){
+        press.frame(g,1280,800);
+        auto point=press.toGame(x,712);
+        click(g,point.x,point.y);
+    };
+    pointer(310);
+    waitFrames(g,1500);
+    check(g.holdDialogue&&g.story==0&&g.page==Page::AfterBell,"ending mouse hold");
+    pointer(984);
+    waitFrames(g,80);
+    check(g.story==1&&g.speaker()==partner,"ending mouse next");
+    pointer(125);
+    check(g.page==Page::Pause&&g.scenePage()==Page::AfterBell,"ending mouse pause");
+    g.makeView();
+    auto eye=g.camera.eye;
+    float age=g.sceneAge(),jaw=g.jawWeight();
+    post(g,South);post(g,South);post(g,Accept);
+    check(g.page==Page::Options&&g.scenePage()==Page::AfterBell,"settings lost ending");
+    waitFrames(g,600);
+    post(g,ReturnTo);post(g,ReturnTo);
+    g.makeView();
+    check(g.page==Page::AfterBell&&g.holdDialogue&&g.story==1&&g.sceneAge()==age&&
+          g.jawWeight()==jaw&&len(g.camera.eye-eye)<1e-6f,"settings moved the held shot");
+    pointer(1114);
+    check(g.page==Page::Epilogue&&!g.holdDialogue&&g.story==3,"ending mouse skip");
+    post(g,ReturnTo);
+    check(g.page==Page::Title&&!g.worldLive,"ending did not release the set");
+
+    post(g,Accept);
+    for(int shot=0;shot<3;++shot){
+        check(g.page==Page::AfterBell&&g.story==shot&&g.speaker()==(shot==0?-1:shot==1?partner:0),
+              "automatic replay skipped a line or changed speaker");
+        g.drawScene(16.f/9);
+        const bool onCamera=shot!=0||branch==0;
+        check(g.faces[0].visible==onCamera&&g.faces[partner].visible==onCamera,"insert or dialogue cast");
+        for(int i=0;i<1500&&g.page==Page::AfterBell&&g.story==shot;++i)post(g);
+    }
+    check(g.page==Page::Epilogue&&g.serialize()==snapshot&&!g.careerDirty&&!g.configDirty&&
+          g.saveVersion==0,"replay changed completion or queued a write");
+    post(g,ReturnTo);post(g,South);post(g,Accept);
+    check(g.page==Page::Overwrite&&g.serialize()==snapshot,"new career bypassed confirmation");
+    post(g,South);post(g,Accept);
+    check(g.page==Page::Opening&&g.hall.lastMorning<0&&!g.career.completed&&!g.holdDialogue,
+          "new career retained the final scene");
+}
 int main(int argc,char** argv){
     check(argc==2,"provide path to Press.bin");
     Press press;
@@ -74,5 +141,6 @@ int main(int argc,char** argv){
         }
         check(g.page==Page::Gym&&g.career.classes()==0,"bad scene exit");
     }
-    std::printf("%d scene checks passed across the opening and six mornings\n",checks);
+    for(int i=0;i<4;++i)replayEnding(press,i);
+    std::printf("%d scene checks passed across the opening, six mornings and four endings\n",checks);
 }

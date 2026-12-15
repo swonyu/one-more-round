@@ -88,12 +88,12 @@ struct Target : Limb {
 struct Input {
     Target arm[2];
     V up;
-    bool active=false;
+    bool active=false,fitElbows=false;
 };
 
 // Keep actor translation separate. Solving in a small component frame
 // avoids any precision loss from adding world distance to finger joints.
-inline Input snapshot(const siraj::Skeleton& s,float size) {
+inline Input snapshot(const siraj::Skeleton& s,float size,int performer=-1) {
     Input out{};
     if(!(size>.1f && size<10.f)) return out;
     V base=(s.shoulders[0]+s.shoulders[1])*.5f;
@@ -116,6 +116,8 @@ inline Input snapshot(const siraj::Skeleton& s,float size) {
            len2(cross(a.knuckles-a.wrist,a.palm))<1.f) return {};
         a.closure=clamp(s.closure[i]);
     }
+    // Calibration covers the Daigo and Ren meshes.
+    out.fitElbows=performer==0||performer==1;
     out.active=true;
     return out;
 }
@@ -142,6 +144,24 @@ struct Solution {
     Warp finger[digits][joints];
     Basis upperSwing,foreSwing;
     float roll=0,pronation=0;
+    // Ease the sharp back and side ridges as the arm straightens.
+    // Only these three local correctives move. Leave the wrist twist and
+    // front control alone and return to the existing pose in flexion.
+    Warp elbowSkin(bool tip,V point,const Bind& b,const Target& t) const {
+        const float bend=dot(unit(t.elbow-t.shoulder),unit(t.wrist-t.elbow));
+        const float weight=smooth((bend-.34f)/.49f);
+        if(weight<=0) return fore;
+        const V a=unit(b.elbow-b.shoulder),d=unit(b.wrist-b.elbow);
+        const V mid=unit(a+d),front=unit(d-a,normalTo(mid));
+        const V width=cross(front,mid),offset=point-b.elbow;
+        const V inward=unit(-reject(offset,mid),front);
+        const V normal=tip?front:unit(mix(front,inward,.6f),front);
+        const V axis=fore.orientation.apply(cross(mid,normal));
+        const float restBend=std::acos(clamp(dot(a,d),-1.f,1.f));
+        const Basis q=turnAbout(fore.orientation,axis,-restBend*weight);
+        const V pivot=b.elbow+mid*.6f-front*(tip?4.4f:2.3f)+width*dot(offset,width);
+        return about(q,pivot,fore.point(pivot)-fore.orientation.apply(front)*(.3f*weight),fore.size);
+    }
     // Twist helpers lie at different stations on different bodies. Their
     // rest offsets are preserved around the axis of the posed segment.
     Warp twist(bool below,V pivot,const Bind& b,const Target& t) const {

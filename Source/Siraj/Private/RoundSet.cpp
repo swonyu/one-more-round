@@ -196,6 +196,11 @@ void FRoundSession::Lights(){
         if(shadow)++lit;
     }
     if(Gym){
+        if(Story.hall.lastMorning==2){
+            // Sunlight hits the shoes. Bounce some of it off the locker shelf
+            // to catch the name engraved in the dark face of the belt.
+            Bulb({4.055f,-7.57f,1.695f},rgb(0xffdea8),1.37f,1.85f,false,18);
+        }
         Bulb({-3.1f,-4.16f,3.36f},rgb(0xffdea4),7.6f,51,true,42);
         Bulb({.42f,2.82f,4.18f},rgb(0xa7c5da),10.2f,79,false,72);
         Bulb({-4.05f,-3.46f,3.19f},rgb(0xb9dcf1),7.6f,30,false,66);

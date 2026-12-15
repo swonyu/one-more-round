@@ -64,7 +64,7 @@ void Game::enterStreet(){
     hall.venue=street.late?Venue::Rooftop:Venue::Gym;
     outside=worldLive=true;++worldVersion;
     const auto& gym=landmark(Place::Gym);
-    walking=gym.spawn;viewAngle=heading=yaw(unit(V{-.92f,.43f}));
+    walking=gym.spawn;viewAngle=heading=yaw(unit(V{-1.f,.32f}));
     nearby=waypoint=-1;velocity={};stride=stomp=0;toastTime=0;
     switchTo(Page::District);
     emit(Sound::Rattle,gym.door,.48f);
@@ -321,11 +321,11 @@ void Game::streetView(){
         return;
     }
     V pivot=walking+up*1.32f;
-    V eye=street.block.camera(pivot,pivot-forward*3.34f+side*.44f+up*.64f);
+    V eye=street.block.camera(pivot,pivot-forward*3.65f+side*.42f+up*.18f);
     float nearWall=clamp((2.68f-len(eye-pivot))/1.76f);
     float dash=smooth((len(velocity)-2.1f)*.38f);
     V target=pivot+forward*(1.11f-.79f*nearWall)+side*(.45f-.41f*nearWall)-up*.19f;
-    camera={eye,target,44.f+nearWall*13.f+dash*4.f};
+    camera={eye,target,39.f+nearWall*15.f+dash*4.f};
 }
 void Game::districtPeople(){
     V sight=unit(camera.target-camera.eye);

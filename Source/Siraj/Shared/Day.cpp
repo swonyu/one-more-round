@@ -30,9 +30,9 @@ void Press::chapter(Game& g){
         Text line;
         if(g.career.paid()){
             line=g.finalWin()?"The envelope was on my desk, full to the flap. Ren beat me to the gym that morning. He’d already put the kettle on.":
-                "The rent was paid. At six, Ren turned up with his belt and the little red shoes. He wanted to put them on the same shelf.";
+                "Ren brought his belt in at six. I dug his first pair of shoes out of the cupboard. He put them on the shelf beside it.";
         }else {
-            line=g.finalWin()?"I won the belt. Two days later I handed over the keys. Aya found us a room above a bakery. We hung the bell before we brought in the mats.":
+            line=g.finalWin()?"I won the belt and handed back the keys that night. Two days later, Aya found a room above a bakery. The bell went up first.":
                 "I locked the shutter for the last time. Under the railway, Ren had chalked a ring on the ground. All three of them were waiting for me.";
         }
         desc(*this,g,line,112,337,635,22);
