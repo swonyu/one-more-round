@@ -197,6 +197,23 @@ void FRoundSession::Exercise(siraj::Controls& Keys){
         }
         return;
     }
+    if(Scenario==TEXT("Handwrap")){
+        // Use the title screen input and the ordinary, unskipped opening.
+        // One arc of the action in the default gameplay camera is enough
+        // to inspect the wrist contact, focus pull and hair silhouettes.
+        Keys.pad=true;Keys.playStation=true;
+        if(Frame==46)Shoot(TEXT("TitleCard"));
+        if(Frame==60)Tap(Accept);
+        if(Frame==126)Shoot(TEXT("Bind"));
+        if(Frame==180)Shoot(TEXT("Tension"));
+        if(Frame==227)Shoot(TEXT("Release"));
+        if(Frame>=236){
+            if(Story.page!=Page::Opening||Story.story!=0)
+                UE_LOG(LogTideway,Error,TEXT("Handwrap did not play the first shot"));
+            Story.leave=true;
+        }
+        return;
+    }
     if(Scenario==TEXT("FirstLight")){
         // Hands off during the dialogue. This review captures the same line
         // durations, ambient mix and control handoffs as the playable story.

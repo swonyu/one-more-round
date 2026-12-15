@@ -47,6 +47,16 @@ A [patientgamers review](https://www.reddit.com/r/patientgamers/comments/xzql0t)
 
 Daigo is 41. Keep his dark hair, weathered brow, fine stubble, charcoal vest and orange wraps consistent across the menu, classes and ring. A [discussion of uncanny digital faces](https://www.reddit.com/r/untildawn/comments/1wf2198/does_anyone_else_ever_feel_a_sense_of_uncanny/) points to eyes, teeth and exaggerated motion. Check where he looks when Aya speaks. Check the line from ear to collar during the turn. Compare the grip on the tape in motion with the menu portrait.
 
+### The opening shot
+
+In a [discussion about the MetaHuman look](https://www.reddit.com/r/UnrealEngine5/comments/1gx2b38/the_metahuman_look/), the original poster singled out the shape of the mouth. Replies also mentioned the eyes and the way faces move. Compare Daigo’s resting face with his expression when Aya tells him she found the letter. Watch the mouth as he stops speaking and the eyes as he looks down.
+
+The title image establishes the face, posture and light the player expects. Start a new career from that screen. Freeze the first shot when the cloth tightens. Can you trace it from the winding on his wrist to his thumb and index finger? The edge of the vest should cast a narrow shadow on his shoulder when he lifts his hand. Repeat the test with larger subtitles.
+
+[Epic’s skin lighting guide](https://dev.epicgames.com/documentation/unreal-engine/creating-human-skin-in-unreal-engine?lang=en-US) recommends checking skin under several lighting conditions. Take Daigo from the warm gym to the street and then Pier Nine. Look for highlights moving across the cheek and arm as he turns. Check the hair against the bright window as well as the shadowed ring.
+
+The cut to the desk lets the player work out the stakes before the line ends. Daigo has 32,000 yen and owes 340,000. The stamp changes with the rent outcome. Ask a player who lost the title but kept the lease which documents they expect to see the next morning.
+
 ## Give the player control of the cut
 
 [Players describe why pause and skip are separate actions](https://www.reddit.com/r/gamedesign/comments/1xdls86/why_arent_cutscenes_pausable/). Make the first shot establish the gym, cut to the unpaid envelope, then hold on Daigo as he hears Ren's name. Subtitle the exchange in English. Give the player time to read and let them pause the shot or skip it. Test that resuming preserves the line, camera position and the player's place in the story. Check the framing against [Epic's camera guidance](https://dev.epicgames.com/documentation/unreal-engine/cinematic-cameras-in-unreal-engine?lang=en-US).

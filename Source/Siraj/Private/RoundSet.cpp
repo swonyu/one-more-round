@@ -301,26 +301,35 @@ void FRoundSession::Lights(){
         Bulb({-4.05f,-3.46f,3.19f},rgb(0xb9dcf1),7.6f,30,false,66);
         Bulb({.72f,-7.34f,2.48f},rgb(0xffefdf),4.62f,Practice?13.f:22.f,false,55);
         if(Practice){
-            // Reflection from the door window catches the knuckles and eyes.
-            Bulb({-2.16f,-7.85f,2.32f},rgb(0xffce99),4.9f,27.f,false,37);
-            Bulb({2.78f,-4.43f,3.1f},rgb(0xa8cce7),5.35f,47.f,false,54);
-            // The next bay of high windows throws a broad strip across the
-            // near corner. Keep it fixed in the gym as the camera moves.
+            // Two long reflections, from the last strip of warm glazing on
+            // the west wall and the sky in the open rolling door. Both
+            // sources stay in gym space when Mori leaves his corner.
             if(Story.prefs.quality>=1){
-                const V Source{-3.37f,-4.43f,2.95f},End{-.81f,-5.93f,1.37f};
-                auto* Window=Attach<URectLightComponent>(Set);
-                Window->SetWorldLocation(Point(Source));
-                Window->SetWorldRotation(Axes(End-Source).Rotation());
-                Window->SetIntensityUnits(ELightUnits::Candelas);
-                Window->SetIntensity(107.f);
-                Window->SetSourceWidth(102.f);
-                Window->SetSourceHeight(183.f);
-                Window->SetAttenuationRadius(568.f);
-                Window->SetLightColor(FLinearColor::FromSRGBColor(Pigment(rgb(0xffd5a5))));
-                Window->SetCastShadows(Story.prefs.quality>=2);
-                Window->SetVolumetricScatteringIntensity(.47f);
-                Window->SetIndirectLightingIntensity(.38f);
-                Lamps.Add(Window);
+                auto StripLight=[&](V Source,V End,uint32 Tint,float Intensity,
+                                     float WidthCm,float HeightCm,float RadiusCm,bool Shadows){
+                    auto* Window=Attach<URectLightComponent>(Set);
+                    Window->SetWorldLocation(Point(Source));
+                    Window->SetWorldRotation(Axes(End-Source).Rotation());
+                    Window->SetIntensityUnits(ELightUnits::Candelas);
+                    Window->SetIntensity(Intensity);
+                    Window->SetSourceWidth(WidthCm);
+                    Window->SetSourceHeight(HeightCm);
+                    Window->SetAttenuationRadius(RadiusCm);
+                    Window->SetLightColor(FLinearColor::FromSRGBColor(Pigment(rgb(Tint))));
+                    Window->SetCastShadows(Shadows&&Story.prefs.quality>=2);
+                    Window->SetVolumetricScatteringIntensity(.4f);
+                    Window->SetIndirectLightingIntensity(.38f);
+                    Lamps.Add(Window);
+                };
+                StripLight({-2.91f,-6.43f,2.45f},{-.87f,-5.89f,1.41f},
+                           0xffb26b,299.f,45.f,98.f,371.f,true);
+                StripLight({.14f,-4.13f,2.14f},{-.86f,-5.72f,1.39f},
+                           0xbce2ff,128.f,66.f,154.f,284.f,false);
+                StripLight({-.27f,-7.75f,2.23f},{-.88f,-5.8f,1.50f},
+                           0xffe3c1,56.f,156.f,134.f,366.f,false);
+            }else{
+                Bulb({-2.16f,-7.85f,2.32f},rgb(0xffce99),4.9f,48.f,false,37);
+                Bulb({2.78f,-4.43f,3.1f},rgb(0xa8cce7),5.35f,61.f,false,54);
             }
         }
     }else if(Pier){

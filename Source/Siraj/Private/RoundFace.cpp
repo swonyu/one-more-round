@@ -222,7 +222,7 @@ void Install(FRoundSession& Session,int Id){
             const auto& Profile=Asset->GetHairGroupsRendering()[0].GeometrySettings;
             const float Width=Profile.HairWidth_Override?Profile.HairWidth:0.f;
             // Leave cheek stubble lighter than the short moustache.
-            const float Target=Lip?.027f:Jaw?.0148f:Mori?.023f:Id==0?.017f:.015f;
+            const float Target=Lip?.0285f:Jaw?.0178f:Mori?.022f:Id==0?.017f:.015f;
             if(Width<Target)Groom->SetHairWidth(Target);
             if((Lip||Jaw)&&Session.IsCheck)UE_LOG(LogTideway,Display,
                 TEXT("OMR Mori %s source %.5f now %.5f forceCards %d"),
@@ -257,26 +257,37 @@ void Install(FRoundSession& Session,int Id){
             bool Scalp=Style.StartsWith(TEXT("Hair_"));
             if(auto* Dye=UMaterialInstanceDynamic::Create(Wanted,Groom)){
                 const bool Accent=Mori&&(Lip||Jaw||HeroBrow||Scalp);
-                const float Melanin=Accent?(Jaw?.93f:.977f):Pigment[Id];
-                const float Roughness=Accent?(Scalp?.581f:.595f):(Scalp?.445f:.485f);
-                const float White=Accent?(Jaw?.038f:Scalp?.006f:0.f):Silver[Id];
+                // Break up the dark silhouette with sparse, cool threads at the
+                // temples. Leave Mori's brows dark against the lit forehead.
+                const float Melanin=Accent?(Jaw?.91f:Scalp?.938f:.968f):Pigment[Id];
+                const float Roughness=Accent?(Scalp?.425f:.553f):(Scalp?.445f:.485f);
+                const float White=Accent?(Jaw?.046f:Scalp?.029f:Lip?.008f:0.f):Silver[Id];
                 Dye->SetScalarParameterValue(TEXT("hairMelanin"),Melanin);
                 Dye->SetScalarParameterValue(TEXT("HairRoughness"),Roughness);
                 Dye->SetScalarParameterValue(TEXT("hairRedness"),Id==5?.17f:.055f);
                 Dye->SetScalarParameterValue(TEXT("WhiteAmount"),White);
-                Dye->SetScalarParameterValue(TEXT("MelaninVariationFine"),.064f);
-                Dye->SetScalarParameterValue(TEXT("MelaninVariationRough"),.083f);
+                Dye->SetScalarParameterValue(TEXT("MelaninVariationFine"),Accent&&Scalp?.119f:.064f);
+                Dye->SetScalarParameterValue(TEXT("MelaninVariationRough"),Accent&&Scalp?.108f:.083f);
                 if((Jaw||Lip)&&Wanted==Brows){
                     Dye->SetScalarParameterValue(TEXT("OpacityNear"),.98f);
                     Dye->SetScalarParameterValue(TEXT("OpacityFar"),.54f);
                     Dye->SetScalarParameterValue(TEXT("RootFade"),.53f);
                 }
                 if(Accent&&Wanted==Fibers){
-                    Dye->SetScalarParameterValue(TEXT("SpecFront"),Scalp?.31f:.39f);
+                    Dye->SetScalarParameterValue(TEXT("SpecFront"),Scalp?.435f:.39f);
                     Dye->SetScalarParameterValue(TEXT("RoughnessVariation"),.16f);
-                    Dye->SetScalarParameterValue(TEXT("Spec0"),.34f);
-                    Dye->SetScalarParameterValue(TEXT("Spec1"),.52f);
+                    Dye->SetScalarParameterValue(TEXT("Spec0"),Scalp?.424f:.34f);
+                    Dye->SetScalarParameterValue(TEXT("Spec1"),Scalp?.545f:.52f);
                 }
+#if !UE_BUILD_SHIPPING
+                if(Accent&&Session.IsCheck&&(Wanted==Fibers||Wanted==Brows)){
+                    float Gloss=-1.f,Grey=-1.f;
+                    Dye->GetScalarParameterValue(FMaterialParameterInfo(TEXT("HairRoughness")),Gloss);
+                    Dye->GetScalarParameterValue(FMaterialParameterInfo(TEXT("WhiteAmount")),Grey);
+                    UE_LOG(LogTideway,Display,TEXT("OMR fibre %s slot %d rough %.3f silver %.3f"),
+                        *Style,Slot,Gloss,Grey);
+                }
+#endif
                 Use=Dye;
             }
             Groom->SetMaterial(Slot,Use);
@@ -326,6 +337,9 @@ void FRoundSession::AnimateFaces(){
             const bool Boxing=Scene==Page::Ring||Scene==Page::Break||Scene==Page::Verdict;
             float Work=Boxing?.18f+.56f*clamp(Story.bout.actionTime/45.f)+.26f*Pose.fatigue:
                 Scene==Page::Lesson?.4f:Scene==Page::District?.1f:Scene==Page::Walkout?.18f:0.f;
+            // He has already opened the shutters and warmed up. The flashback
+            // takes place after several rounds, so it has the strongest sheen.
+            if(Scene==Page::Opening)Work=Story.story==2?.94f:.81f;
             Exertion(Person,Work);
 #if !UE_BUILD_SHIPPING
             if(IsCheck&&(Frames==48||Frames==390||Frames%300==0)){

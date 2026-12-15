@@ -1334,6 +1334,13 @@ struct Strike {
     }
 };
 
+// Only the opening close-up has both native hands on the binding.
+// The walkout shares Intro and retains its own pose.
+float bindingPose(const Person& who,const Pose& p) {
+    if (p.move!=Move::Intro || who.id!=0 || !p.nativeArms || p.fighting || p.captured) return 0;
+    return ramp(p.t,.193f,.26f)*ramp(p.t,.796f,.725f);
+}
+
 Rig animate(const Person& who,const Pose& p) {
     Rig rig;
     const float t=clamp(p.t),time=p.time,energy=clamp(p.speed),tired=clamp(p.fatigue);
@@ -1360,6 +1367,8 @@ Rig animate(const Person& who,const Pose& p) {
     const float stagger=p.move==Move::Down ? accent(t,0,.344f,.714f) : 0;
     const float bow=p.move==Move::Breathe ? .51f+.12f*std::sin(time*3.f) : 0;
     const float introduction=p.move==Move::Intro ? ramp(t,.01f,.193f)*ramp(t,.982f,.688f) : 0;
+    const float wrapGrip=bindingPose(who,p);
+    const float liftWrap=wrapGrip>0 ? ramp(t,.397f,.718f) : 0;
     const float taunt=p.move==Move::Taunt ? accent(t,0,.379f,1) : 0;
     const float gait=walking ? (p.move==Move::Run ? 1 : .63f) : 0;
     const float beat=walking ? std::cos(t*tau-.126f) : 0;
@@ -1538,6 +1547,15 @@ Rig animate(const Person& who,const Pose& p) {
             hand=mix(hand,rig.trunk.point(wrist),introduction);
             axis=mix(axis,rig.trunk.dir(aim),introduction);
             clench=mix(clench,left ? .815f : .939f,introduction);
+            if (wrapGrip>0) {
+                // Bring the fist clear of the far sleeve. Let the forearms
+                // take most of the turn, with a small lift after the tug.
+                V at=left ? V{.005f+.014f*(pull-liftWrap),.36f+.013f*pull,.18f-.008f*pull+.079f*liftWrap}
+                          : V{.017f-.012f*pull,.295f+.003f*pull,.325f+.027f*pull+.052f*liftWrap};
+                V wrapPole=left ? V{-.87f,-.152f,-.868f} : V{1.21f,-.341f,-.917f};
+                hand=mix(hand,rig.trunk.point(at),wrapGrip);
+                elbow=mix(elbow,rig.trunk.dir(wrapPole),wrapGrip);
+            }
         }
 
         if (bow>0) {
@@ -1570,6 +1588,16 @@ Rig animate(const Person& who,const Pose& p) {
             Frame& grip=rig.hands[i];
             grip.x=grip.x*std::cos(turn)+grip.y*std::sin(turn);
             grip.y=cross(grip.z,grip.x);
+        }
+        if (wrapGrip>0) {
+            // Show the back of the resting hand and the outer edge of the
+            // curled fingers. The native closure still drives every joint.
+            V aim=left ? V{.541f,.827f,-.136f+.192f*liftWrap}
+                       : V{-.643f,.672f,.402f+.084f*liftWrap};
+            V facing=left ? V{.58f,-.811f,-.385f} : V{-.727f,-.26f,-.644f};
+            V axisHeld=mix(fore,unit(rig.trunk.dir(aim)),.934f);
+            Frame held=axial(arm.c,axisHeld,rig.trunk.dir(facing));
+            rig.hands[i]=interpolate(rig.hands[i],held,wrapGrip);
         }
         rig.closure[i]=clench;
     }
@@ -2693,6 +2721,8 @@ struct Collar {
     }
 };
 
+#include "MoriVest.inl"
+
 // The front and back of the cut are separate panels joined at the side
 // seams and across the shoulders. Each armhole and the crew neck are
 // actual openings. Their vertex positions coincide with the skin rings.
@@ -2809,28 +2839,31 @@ void singlet(Mesh& m,const Person& who,const Rig& rig) {
             float fold=(pull+buckle+blade+spine+hanging+gather)*clearEdge;
             float crease=fold;
             if(cotton) {
-                // Keep the binding, and the neighbouring rows used to compute
-                // its normals, on the fitted cut even with an arm raised.
-                float arm=ramp(h,.374f,.551f)*ramp((1-w)*cols*.5f,4.87f,3.03f);
-                float drape=(1-arm)*ramp(rows-row,3.f,5.f)*clearEdge;
-                // The drape runs from the straps down the flanks. A reach
-                // shifts the ridge outwards, a raised arm pulls it taut.
+                // Cotton follows the moving shoulder but stays anchored at
+                // the collar, the arm opening and the tucked-in lower edge.
+                float arm=ramp(h,.392f,.576f)*ramp((1-w)*cols*.5f,2.85f,.92f);
+                float drape=(1-arm)*ramp(rows-row,0.f,2.45f)*clearEdge;
                 float reach=sockets[j].press,lift=sockets[j].lift;
-                float run=1-h;
-                float line=w-.526f+.035f*side+run*(.547f-.216f*reach)+.182f*sq(run);
-                float fan=(ridge(line,.102f)+.74f*ridge(line-.177f-.53f*sq(run),.093f))
-                           *bump(h-.733f,.208f)*(.0112f-.004f*lift);
-                float fall=w-.473f-.052f*side-.177f*sq(h-.575f)-s*tension*.147f+.431f*(h-.51f);
-                fan+=.0097f*ridge(fall,.095f)*bump(h-.431f,.231f);
-                fan+=.0059f*ridge(h-.782f-.214f*w+.037f*s,.047f)*bump(w,.313f);
-                // A long diagonal breaks into two shallow rolls at the sash.
-                float bias=h-.233f+.186f*s-.092f*sq(s)+.046f*tension*s;
-                float rolls=.0125f*ridge(bias,.052f)*bump(s+.207f,.659f);
-                rolls+=.0107f*ridge(h-.149f-.076f*s-.117f*sq(s),.049f)*bump(s-.338f,.628f);
-                rolls+=.0081f*ridge(h-.083f+.026f*s-.055f*sq(s),.046f);
-                rolls+=.0059f*ridge(h-.293f-.155f*w+.053f*s,.053f)*w;
+                float slack=1-h;
+                float line=w-.607f+.031f*side+slack*(.794f-.211f*reach)+.091f*sq(slack);
+                float strength=(.0157f-.0047f*lift)*(.96f-.13f*side);
+                float fan=strength*ridge(line,.108f)*bump(h-.773f,.241f);
+                fan+=.0091f*ridge(line-.196f-.346f*slack,.087f)*bump(h-.749f,.194f);
+                fan+=.0062f*ridge(line+.208f-.341f*slack,.083f)*bump(h-.869f,.119f);
+                float turn=.031f*tension*side;
+                float fall=w-.431f-.056f*side-.197f*sq(h-.575f)-s*tension*.124f+.392f*(h-.51f);
+                fan+=.0106f*ridge(fall,.105f)*bump(h-.423f,.223f);
+                fan+=.0067f*ridge(h-.817f-.168f*w+.031f*s,.041f)*bump(w,.30f);
+                // Compressed cloth at the ribs feeds a diagonal fold across
+                // the stomach and two shallow rolls above the sash.
+                float bias=h-.256f+.154f*s-.076f*sq(s)+.046f*tension*s;
+                float rolls=.0126f*ridge(bias,.058f)*bump(s+.161f,.637f);
+                rolls+=.0108f*ridge(h-.158f-.076f*s-.094f*sq(s),.053f)*bump(s-.365f,.594f);
+                rolls+=.0086f*ridge(h-.088f+.028f*s-.056f*sq(s),.045f);
+                rolls+=.0084f*ridge(h-.244f-.216f*w+.042f*s+turn,.054f)*w;
+                rolls+=.0079f*ridge(h-.384f-.126f*w+.023f*side+turn,.053f)*bump(w-.704f,.246f);
                 crease=mix(fold,fan+rolls,drape);
-                fold=mix(fold,fan+rolls+.60f*(blade+spine),.79f*drape);
+                fold=mix(fold,fan+rolls+.67f*(blade+spine),.926f*drape);
             }
             V normal=unit(mix(rig.pelvis.dir({side*x,sign*(1-y),0}),
                               shoulder.dir({side*x,sign*(1-y),.58f*hi}),lo),shoulder.y);
@@ -2846,9 +2879,9 @@ void singlet(Mesh& m,const Person& who,const Rig& rig) {
                 float damp=bump2(s+.036f*nap,h-.815f,.31f,.207f)
                            +.765f*bump2(w-.94f,h-.572f,.172f,.196f)
                            +.473f*back*bump2(s-.026f,h-.527f,.114f,.236f);
-                float wear=1.07f+.095f*nap+.061f*hi-.253f*damp+22.f*crease;
-                paint=tone(who.top,wear);
-                paint.gloss=.029f+.052f*damp;
+                float wear=1.009f+.053f*nap+.071f*hi-.234f*damp+24.6f*crease;
+                paint=tone(Paint{0x263039,0,.117f,Surface::Fabric},clamp(wear,.493f,1.577f));
+                paint.gloss+=.121f*damp+.023f*hi;
             } else {
                 // A darker sweat patch sits below the collar and spreads down
                 // the spine. A faded, irregular dye is brighter on raised folds.
@@ -2873,6 +2906,10 @@ void singlet(Mesh& m,const Person& who,const Rig& rig) {
                       sheets[1].first+size_t(rows*stride+cols-col));
     }
 
+    if(cotton) {
+        for(auto sheet:sheets)moriVestTrim(m,who,sheet,skirtRows);
+        return;
+    }
     Paint finish=who.shape.trim==1 ? tone(who.top,.65f) :
                  who.shape.trim==4 ? tone(who.sash,.75f) : who.top;
     for (auto sheet : sheets) {
@@ -2917,7 +2954,6 @@ void singlet(Mesh& m,const Person& who,const Rig& rig) {
                     float y=seam+.025f*(side?1-u:u)+.0094f*v;
                     V pt=sheet.raised(m,x,y,.0022f+.0017f*std::sin(pi*v));
                     float dye=.999f+.697f*std::sin(pi*v)+.126f*std::sin(34*u);
-                    if(cotton) dye=.946f+.516f*std::sin(pi*v)+.132f*std::sin(34*u);
                     return Point{pt,tone(finish,dye)};
                 });
             }
@@ -3083,22 +3119,48 @@ void bindWrist(Mesh& m,const Person& who,const Rig& rig,const Pose& p) {
     V end=opposite.at(-.0332f,.0269f,.0688f);
     float pull=accent(p.t,.166f,.461f,.733f);
     V control=mix(start,end,.51f)+rig.trunk.dir({.006f,.035f-.018f*pull,-.024f*(1-pull)});
+    const float closeup=bindingPose(who,p);
+    if (closeup>0) {
+        // Leave the dorsal edge of the cuff and brush the pads of the
+        // curled fingers before the thumb traps the selvage at the index.
+        start=mix(start,left.at(.014f,-.033f,-.005f),closeup);
+        end=mix(end,opposite.at(-.038f,.0629f,.066f),closeup);
+        V mid=relativeTo(opposite,mix(start,end,.51f));
+        control=mix(control,opposite.at(mid.x,.096f-.006f*pull,mid.z+.009f-.005f*pull),closeup);
+    }
     int cols=who.density(4,6,10),rows=who.density(6,10,18);
     StitchGrid grid{m.v.size(),cols,rows};
-    panel(m,Frame{},cols,rows,false,{.039f,.21f},[&](float u,float v) {
+    panel(m,Frame{},cols,rows,false,{mix(.039f,.046f,closeup),.21f},[&](float u,float v) {
         float t=v;
         V a=mix(start,control,t),b=mix(control,end,t);
         V along=unit(b-a,up);
         V facing=unit(mix(-left.y,rig.trunk.y-.24f*rig.trunk.x,t));
+        if (closeup>0) {
+            // Turn the strip onto its edge under the curled fingertips.
+            V normal=mix(.28f*left.x-left.y,opposite.z,t);
+            V pad=opposite.y+.33f*opposite.z;
+            facing=mix(facing,unit(mix(normal,pad,ramp(t,.24f,.69f))),closeup);
+        }
         V across=unit(cross(facing,along),rig.trunk.x);
         V normal=cross(along,across);
         float pinch=ramp(t,.62f,.984f);
-        float width=(.039f-.019f*pinch)*(.172f+.828f*catchTape);
+        float span=mix(.039f-.019f*pinch,.046f-.023f*pinch,closeup);
+        float width=span*(.172f+.828f*catchTape);
         float fibers=.00043f*std::sin(97*t+u*13.f)*std::sin(pi*t);
         float ripple=(.0041f*std::sin(pi*u)+.00116f*std::sin(3*pi*u+3.16f*t))*ramp(t,0,.18f)*ramp(t,1,.83f);
         V cloth=mix(a,b,t)+across*((u-.5f)*width+fibers)+normal*(ripple+fibers);
         float selvedge=.154f*ramp(std::abs(u-.5f),.347f,.486f);
         float faded=.929f-.076f*std::sin(57*t+3*u)+.053f*std::sin(29*u)-.144f*pinch;
+        if (closeup>0) {
+            // Raised warp threads and a faded hem, held in the same rest
+            // UVs as the strip while its length changes.
+            float rib=.5f-.5f*std::cos(5*tau*u);
+            float hem=ridge(std::abs(u-.5f)-.397f,.069f);
+            cloth+=normal*((.00032f*rib+.00072f*hem)*std::sin(pi*t)*closeup);
+            // Ease over the middle phalanx before seating the thumb edge.
+            cloth+=opposite.y*(.0036f*accent(t,.684f,.846f,1.f)*closeup);
+            faded+=closeup*(.099f*rib+.148f*hem-.062f*std::sin(38*t+u*4.77f));
+        }
         return Point{cloth,tone(who.tape,faded-selvedge)};
     });
     if(who.detail<2) return;

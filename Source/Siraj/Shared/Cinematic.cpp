@@ -91,9 +91,9 @@ View Game::shot()const{
         if(story==0){
             // Follow his eyes down to the tape, then rise as the line lands.
             const float draw=std::sin(pi*k);
-            V eye=lead.pos+local({-1.382f+.412f*k,1.542f-.348f*k,1.481f+sway+.116f*k},lead.angle);
-            V target=lead.pos+local({.107f,.138f,1.367f+.094f*k-.014f*draw},lead.angle);
-            return {eye,target,32.9f-2.15f*k};
+            V eye=lead.pos+local({-1.38f+.268f*k,1.428f-.236f*k,1.390f+sway+.171f*k},lead.angle);
+            V target=lead.pos+local({.179f,.179f,1.392f+.072f*k-.012f*draw},lead.angle);
+            return {eye,target,31.1f-1.61f*k};
         }
         if(story==1){
             // The actual invoice and its overdue stamp sit on the gym desk.

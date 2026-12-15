@@ -208,10 +208,11 @@ void sign(Mesh& m,const Face& f,float width,float height,const char* title,Paint
 // The three staggered bars form the tide crest repeated on the corner pads,
 // wall plaque and mat. Deliberate gaps keep its shape at a distance.
 void crest(Mesh& m,const Face& f,float size,Paint p){
+    int samples=size<.1f?7:13;
     for(int j=-1;j<=1;j++){
         V prev=f.at(-size*.48f,size*(.22f*j-.065f));
-        for(int i=1;i<=13;i++){
-            float t=i/13.f;
+        for(int i=1;i<=samples;i++){
+            float t=float(i)/samples;
             V next=f.at(size*(.96f*t-.48f),size*(.22f*j-.065f*std::cos(t*pi*3)));
             V h=f.v*(.069f*size);
             m.quad(prev-h,next-h,next+h,prev+h,p);
@@ -239,8 +240,9 @@ struct Kit {
 Kit kit(Venue venue){
     switch(venue){
     case Venue::Gym:
-        return {{0x466764,0,.22f,Material::Canvas},{0xbdaf91,0,.13f,Material::Canvas},
-                {0x385b55,0,.18f,Material::Fabric},cream,{0xd9c7a7,0,.17f,Material::Canvas},"TIDEWAY",venue};
+        return {{0x365c59,0,.22f,Material::Canvas},{0xc4b897,0,.13f,Material::Canvas},
+                {0x365c57,0,.19f,Material::Fabric},{0xd7be95,0,.18f,Material::Fabric},
+                {0xc6b18e,0,.17f,Material::Canvas},"TIDEWAY",venue};
     case Venue::Garage:
         return {{0x69696a,0,.18f,Material::Canvas},{0xc1a165,0,.18f,Material::Canvas},
                 {0x28272a,0,.14f,Material::Fabric},charcoal,canvas,"PIER 9",venue};
@@ -254,6 +256,7 @@ Kit kit(Venue venue){
 }
 
 #include "RingCanvas.inl"
+#include "TidewayPatina.inl"
 
 void emblem(Mesh& m,const Face& f,Venue owner,float size,Paint dye){
     if(owner==Venue::Gym)crest(m,f,size,dye);
@@ -297,8 +300,8 @@ void centerPrint(Mesh& m,const Face& f,const Kit& colors){
         m.ring(f.origin,1.532f,.03f,dye,128);
         m.ring(f.origin,1.448f,.014f,dye,128);
         crest(m,f.offset(0,.55f),.88f,dye);
-        text(m,f.offset(0,-.09f),colors.brand,2.32f,.39f,dye,1.71f,.092f);
-        text(m,f.offset(0,-.62f),"YOKOHAMA",1.84f,.185f,dye,1.13f,.092f);
+        tidewear::wordmark(m,f.offset(0,-.082f),2.28f,.451f,dye);
+        text(m,f.offset(0,-.59f),"YOKOHAMA",1.86f,.213f,dye,1.59f,.129f);
     }else if(colors.owner==Venue::Garage){
         // Local promoters hand-stencilled the first mat from parking paint.
         Paint warning{0xa75943,0,.16f,Material::Canvas};
@@ -389,7 +392,11 @@ void matPrinting(Mesh& m,const Kit& colors){
             panel(m,seam,u*.014f,n*.0028f,dye);
         }
     }
-    if(colors.owner==Venue::Gym){ringcloth::scuffs(m,colors.mat);return;}
+    if(colors.owner==Venue::Gym){
+        ringcloth::scuffs(m,colors.mat);
+        tidewear::pivotMarks(m,colors.mat);
+        return;
+    }
     // Thin arc-shaped scuffs and flecks of lifted screen print are biased to the
     // turning circles. Fresh tournament canvas has far fewer marks.
     Rand random{0x9b831a2+uint32_t(colors.owner)*281};
@@ -415,7 +422,13 @@ void apron(Mesh& m,V n,Kit colors,int cornerIndex){
         float x=4.065f*(j/48.f-1);
         float fold=std::sin(x*14.2f+cornerIndex*.5f)*.013f+std::cos(x*24.4f+1.1f)*.008f;
         float z=.052f+.46f*t+.009f*(1-t)*std::cos(x*3.1f);
-        return f.at(x,z,.033f+fold*(1-t)+.012f*std::sin(pi*t));
+        float depth=.033f+fold*(1-t)+.012f*std::sin(pi*t);
+        if(colors.owner==Venue::Gym){
+            // The stretched centre takes the ink directly without a rigid plaque.
+            float loose=smooth((std::abs(x)-1.299f)*4.9f);
+            depth=mix(.073f+.0038f*std::sin(x*8.f-t*5.f),depth,loose);
+        }
+        return f.at(x,z,depth);
     };
     for(int j=0;j<96;j++){
         for(int k=0;k<3;k++){
@@ -428,8 +441,12 @@ void apron(Mesh& m,V n,Kit colors,int cornerIndex){
         }
     }
     f.box(m,0,.51f,.037f,8.16f,.049f,.043f,colors.apron,.009f);
-    f.box(m,0,.279f,.069f,2.72f,.345f,.016f,tint(colors.apron,.83f));
-    text(m,f.offset(0,.27f,.08f),colors.brand,1.94f,.194f,colors.stencil,1.55f,.107f);
+    if(colors.owner==Venue::Gym){
+        tidewear::wordmark(m,f.offset(0,.27f,.08f),1.92f,.217f,colors.stencil);
+    }else{
+        f.box(m,0,.279f,.069f,2.72f,.345f,.016f,tint(colors.apron,.83f));
+        text(m,f.offset(0,.27f,.08f),colors.brand,1.94f,.194f,colors.stencil,1.55f,.107f);
+    }
     for(float sign:{-1.f,1.f}){
         emblem(m,f.offset(sign*1.161f,.27f,.08f),colors.owner,.25f,colors.stencil);
         for(int j=0;j<4;j++){
@@ -439,7 +456,10 @@ void apron(Mesh& m,V n,Kit colors,int cornerIndex){
             f.box(m,x,.305f,.084f,.042f,.031f,.012f,charcoal);
         }
     }
-    if(colors.owner==Venue::Gym)ringcloth::skirt(m,f,first,cornerIndex,at);
+    if(colors.owner==Venue::Gym){
+        ringcloth::skirt(m,f,first,cornerIndex,at);
+        tidewear::hemWear(m,f,colors.apron,cornerIndex);
+    }
 }
 
 void corner(Mesh& m,float sx,float sy,Kit colors){
@@ -451,6 +471,7 @@ void corner(Mesh& m,float sx,float sy,Kit colors){
     m.tube(post+up*.628f,post+up*.708f,.131f,.131f,steel,16,true);
     Face cornerFace{post+inward*.26f,inward};
     cornerFace.box(m,0,1.506f,0,.416f,1.25f,.224f,cover,.07f);
+    if(colors.owner==Venue::Gym)tidewear::pad(m,cornerFace,cover,sx,sy);
     for(float s:{-1.f,1.f}){
         V a=cornerFace.at(s*.169f,.956f,.076f);
         m.line(a,a+up*1.1f,.006f,tint(cover,.61f),5);
@@ -479,7 +500,7 @@ void ring(Hall& hall){
     Kit colors=kit(hall.venue);
     hall.solid({0,0,matZ*.5f},{8.31f,8.31f,matZ});
     roundedBox(m,{0,0,.267f},{8.18f,8.18f,.47f},.026f,iron);
-    if(colors.owner==Venue::Gym)ringcloth::deck(m,colors.mat);
+    if(colors.owner==Venue::Gym)tidewear::deck(m,colors.mat);
     else roundedBox(m,{0,0,matZ-.053f},{8.27f,8.27f,.106f},.032f,colors.mat);
     matPrinting(m,colors);
     int side=0;
@@ -508,7 +529,7 @@ void ropes(Mesh& m,Venue venue,V eye,bool match){
         };
         for(int k=0;k<4;k++){
             Paint p=k==3?scarlet:k==0?deepBlue:colors.rope;
-            if(venue==Venue::Gym){ringcloth::braid(m,n,k,p,at);continue;}
+            if(venue==Venue::Gym){tidewear::winding(m,n,k,p,at);continue;}
             if(venue==Venue::Arena)p=k==0||k==2?charcoal:cream;
             if(venue==Venue::Garage)p=k==1||k==2?tint(canvas,.82f):charcoal;
             for(int j=0;j<12;j++){
@@ -518,6 +539,7 @@ void ropes(Mesh& m,Venue venue,V eye,bool match){
             }
         }
         for(float t:{.273f,.727f}){
+            if(venue==Venue::Gym){tidewear::spacer(m,n,t,colors.rope,at);continue;}
             V a=at(t,0)-up*.037f,b=at(t,3)+up*.037f;
             bar(m,a,b,.044f,.052f,colors.rope,n);
             for(int j=0;j<4;j++){
@@ -806,7 +828,7 @@ void tidewayWall(Hall& hall){
     f.box(m,0,0,0,6.32f,1.64f,.127f,walnut,.038f);
     f.box(m,0,0,.074f,6.25f,1.573f,.065f,cream.as(Material::Metal),.019f);
     f.patch(m,0,0,.109f,6.16f,1.48f,enamel);
-    f.patch(m,0,0,.111f,6.074f,1.393f,tint(enamel,.78f));
+    tidewear::weatherboard(m,f,tint(enamel,.88f));
     for(float s:{-1.f,1.f}){
         for(float t:{-1.f,1.f})bolt(m,f.at(s*3.006f,t*.66f,.114f),f.n,.029f,bronze);
         crest(m,f.offset(s*2.562f,.147f,.119f),.555f,oxide);
@@ -814,13 +836,13 @@ void tidewayWall(Hall& hall){
         f.patch(m,s*2.251f,-.419f,.116f,1.012f,.046f,oxide);
         f.patch(m,s*2.251f,-.479f,.116f,1.012f,.012f,cream);
     }
-    text(m,f.offset(.031f,.153f,.115f),"TIDEWAY",4.09f,.668f,oxide,2.09f,.142f);
-    text(m,f.offset(0,.189f,.119f),"TIDEWAY",4.09f,.668f,cream,1.91f,.142f);
-    text(m,f.offset(0,-.423f,.119f),"YOKOHAMA FIGHT GYM",3.12f,.157f,canvas,1.45f);
+    tidewear::wordmark(m,f.offset(.029f,.157f,.115f),4.17f,.718f,tint(oxide,.77f));
+    tidewear::wordmark(m,f.offset(0,.19f,.119f),4.17f,.718f,cream);
+    text(m,f.offset(0,-.423f,.119f),"YOKOHAMA FIGHT GYM",3.12f,.157f,canvas,1.67f);
     Rand wear{39284};
     for(int i=0;i<148;i++){
         float x=wear.real(-2.97f,2.97f),y=wear.real(-.67f,.62f);
-        float w=wear.real(.003f,.029f);
+        float w=wear.real(.006f,.055f);
         V p=f.at(x,y,.121f);
         m.tri(p,p+f.u*w+f.v*.003f,p+f.v*(w*.47f),i%2?enamel:walnut);
     }
@@ -879,41 +901,100 @@ void pennant(Mesh& m,const Face& f,float width,float height,Paint dye,const char
     f.patch(m,0,-height*.812f,.039f,width*.56f,.023f,thread);
 }
 
-// A two-ink print of a boxer. All the marks are mounted on the same paper
-// panel, separate from the characters and spectators in the scene.
-void fightBill(Mesh& m,const Face& f,float width,float height,const char* event,int variant){
-    Paint stock=(variant%2?Paint{0xdab976}:Paint{0xe5d3b0}).as(Material::Fabric);
-    Paint ink=Paint{0x222324}.as(Material::Fabric);
-    Paint second=(variant%3?Paint{0xa33928}:Paint{0x2c5d68}).as(Material::Fabric);
+// Old two-colour screen prints. Draw the profile by its contour so that
+// it still reads when the ring blocks the bottom half of the paper.
+void fightBill(Mesh& m,const Face& wall,float width,float height,const char* event,int variant){
+    static constexpr uint32_t ground[]={0xe0c99e,0xceb383,0xe1ceae,0xdec99e,0xe1cfb0};
+    static constexpr uint32_t accent[]={0x91392b,0x225355,0x9d4028,0x3c5962,0x984230};
+    static constexpr float lean[]={-.031f,.018f,-.009f,.044f,-.022f};
+    int style=variant%5;
+    Face f{wall.origin,wall.n,unit(wall.u+wall.v*lean[style])};
+    Paint stock{ground[style],0,.13f,Material::Fabric};
+    Paint ink{0x242325,0,.13f,Material::Fabric},second{accent[style],0,.11f,Material::Fabric};
     f.box(m,0,0,0,width,height,.008f,stock);
-    f.patch(m,0,height*.381f,.005f,width*.942f,height*.194f,ink);
-    text(m,f.offset(0,height*.376f,.006f),event,width*.819f,height*.113f,stock,1.89f,.104f);
-    f.disc(m,-width*.073f,.026f*height,.005f,width*.339f,second,40);
-    float sign=variant%2?1.f:-1.f;
-    auto point=[&](float x,float y){return f.at(x*width*sign,y*height,.006f);};
-    auto brush=[&](float x1,float y1,float x2,float y2,float r1,float r2,Paint paint){
-        V a=point(x1,y1),b=point(x2,y2),u=unit(cross(b-a,f.n))*width;
-        m.quad(a-u*r1,b-u*r2,b+u*r2,a+u*r1,paint);
+    auto panelAt=[&](float x,float y,float z,float w,float h,Paint p){
+        f.patch(m,x*width,y*height,z,w*width,h*height,p);
     };
-    brush(.035f,-.22f,-.01f,-.046f,.224f,.275f,ink);
-    brush(.012f,-.106f,-.066f,.065f,.106f,.076f,ink);
-    f.disc(m,-.093f*sign*width,.121f*height,.006f,width*.121f,ink,18);
-    brush(-.118f,.107f,-.132f,.024f,.098f,.065f,ink);
-    brush(-.222f,-.178f,-.284f,.019f,.061f,.069f,ink);
-    brush(.215f,-.195f,.131f,.051f,.081f,.047f,ink);
-    f.disc(m,-.282f*sign*width,.04f*height,.007f,width*.086f,ink,13);
-    f.disc(m,.111f*sign*width,.083f*height,.007f,width*.099f,ink,13);
-    for(int k=0;k<4;k++){
-        f.patch(m,sign*width*(.175f-.0105f*k),height*(.052f-.013f*k),.008f,width*.096f,height*.0064f,stock);
+    auto radialPrint=[&](float x,float y,float radius,Paint p){
+        f.disc(m,x*width,y*height,.006f,radius*width,p,24);
+    };
+    auto portrait=[&](float x,float scale,float side,Paint pigment,Paint highlight){
+        bool crop=style==0||(style==1&&side<0);
+        float tilt=crop?.04f:style==3?.21f:-.068f;
+        auto pt=[&](float u,float v,float z=.0075f){
+            float weight=smooth((v+.14f)*10.f);
+            float shift=tilt*(v+.041f)*weight;
+            return f.at((x+side*(u+shift)*scale)*width,(v+.024f-u*tilt*weight*.66f)*height,z);
+        };
+        // Shoulder, collar, neck, chin, upper lip, nose, brow and cut of the hair.
+        struct Row {float h,back,front;};
+        constexpr Row rows[]={
+            {-.266f,-.344f,.246f},{-.188f,-.305f,.192f},{-.103f,-.114f,.054f},
+            {-.047f,-.101f,.063f},{-.039f,-.117f,.146f},{.009f,-.159f,.161f},
+            {.035f,-.177f,.149f},{.046f,-.182f,.202f},{.104f,-.189f,.145f},
+            {.144f,-.184f,.151f},{.208f,-.131f,.108f},{.229f,-.066f,.027f}
+        };
+        for(int j=1;j<12;++j){
+            const auto &a=rows[j-1],&b=rows[j];
+            quadFacing(m,pt(a.back,a.h),pt(a.front,a.h),pt(b.front,b.h),pt(b.back,b.h),f.n,pigment);
+        }
+        float layer=.0076f;
+        auto block=[&](float x0,float y0,float x1,float y1,float x2,float y2,float x3,float y3,Paint p){
+            layer+=.0002f;
+            quadFacing(m,pt(x0,y0,layer),pt(x1,y1,layer),pt(x2,y2,layer),pt(x3,y3,layer),f.n,p);
+        };
+        Paint shade=ringcloth::faded(pigment,highlight.color,.44f);
+        if(crop){
+            block(-.18f,.15f,-.13f,.239f,.083f,.223f,.142f,.153f,pigment);
+            block(-.115f,.165f,-.056f,.186f,.118f,.162f,-.017f,.17f,shade);
+        }else{
+            block(-.14f,.121f,-.187f,.215f,-.097f,.196f,.061f,.146f,pigment);
+            block(-.092f,.202f,.143f,.24f,.108f,.185f,.01f,.157f,pigment);
+        }
+        block(-.059f,.068f,-.023f,.087f,-.011f,.015f,-.049f,.029f,shade);
+        block(.026f,.149f,.145f,.139f,.129f,.109f,.054f,.123f,shade);
+        block(.057f,.054f,.118f,.077f,.184f,.049f,.112f,.037f,shade);
+        block(.114f,.031f,.155f,.029f,.149f,.017f,.102f,.018f,highlight);
+        block(-.104f,-.059f,-.074f,-.136f,.058f,-.107f,.041f,-.095f,shade);
+        block(-.306f,-.227f,-.106f,-.151f,-.102f,-.128f,-.211f,-.158f,highlight);
+        if(style==0||style==3){
+            V mitten=pt(.282f,-.022f,.010f);
+            f.disc(m,dot(mitten-f.origin,f.u),dot(mitten-f.origin,f.v),.010f,.103f*width,pigment,13);
+            block(.193f,-.027f,.369f,-.068f,.284f,-.222f,.114f,-.217f,pigment);
+            block(.161f,-.086f,.317f,-.13f,.308f,-.147f,.148f,-.106f,highlight);
+        }
+    };
+    if(style==0 || style==3){
+        radialPrint(style?.094f:-.069f,.036f,.353f,second);
+        portrait(style?-.032f:.044f,1.f,style?-1.f:1.f,ink,stock);
+    }else if(style==1){
+        panelAt(0,0,.005f,.913f,.543f,second);
+        radialPrint(.036f,.048f,.287f,tint(stock,.93f));
+        portrait(-.192f,.73f,1,ink,stock);
+        portrait(.199f,.76f,-1,ink,stock);
+    }else if(style==2){
+        panelAt(0,.016f,.005f,.913f,.523f,ink);
+        for(int j=0;j<4;++j)panelAt(0,-.149f+j*.106f,.006f,.904f,.062f,second);
+        portrait(-.079f,1.08f,1,stock,ink);
+    }else{
+        panelAt(-.19f,.012f,.005f,.52f,.524f,second);
+        radialPrint(.12f,.067f,.272f,tint(second,.74f));
+        portrait(.054f,.9f,1,ink,stock);
     }
-    f.patch(m,0,-height*.238f,.009f,width*.914f,height*.039f,second);
-    text(m,f.offset(0,-height*.329f,.009f),"FIGHT NIGHT",width*.85f,height*.087f,ink,1.68f);
-    for(int j=0;j<4;j++){
-        f.patch(m,-width*.068f,-height*(.405f+j*.014f),.009f,width*(.72f-j*.034f),height*.005f,ink);
-    }
+
+    bool inverse=style==0||style==2||style==4;
+    if(inverse)panelAt(0,.37f,.006f,.912f,.177f,style==4?second:ink);
+    text(m,f.offset(0,height*.372f,.009f),event,width*.741f,height*.096f,inverse?stock:ink,2.04f,.128f);
+    panelAt(0,-.277f,.009f,.895f,.021f,second);
+    tidewear::wordmark(m,f.offset(0,-.362f*height,.009f),.721f*width,.082f*height,ink);
+    panelAt(0,-.434f,.009f,.687f,.008f,ink);
     for(float s:{-1.f,1.f}){
-        V p=f.at(s*width*.42f,height*.452f,.012f);
-        panel(m,p,(f.u+up*(s*.11f))*(width*.099f),up*(height*.021f),tape);
+        V p=f.at(s*width*.393f,height*.468f,.011f);
+        panel(m,p,(f.u+f.v*(s*.17f))*(width*.083f),f.v*(height*.016f),tint(tape,.86f));
+        V edge=f.at(s*.499f*width,-.497f*height,.0046f);
+        V fold=edge-f.u*(s*width*(s>0?.089f:.034f));
+        V tip=edge+f.v*(s>0?.049f:.019f)*height;
+        if(s>0)m.tri(fold,edge,tip,tint(stock,.60f));else m.tri(edge,fold,tip,tint(stock,.60f));
     }
 }
 
@@ -946,7 +1027,8 @@ void wallArt(Hall& hall){
     for(int i=0;i<5;i++){
         Face f{{(i-2)*1.18f,8.882f,1.517f},-north};
         const char* event=i%3==0?"PIER 9":i%3==1?"HIGHLINE":"PORT CUP";
-        fightBill(m,f,.636f,.895f,event,i);
+        float y=i==1?.018f:i==4?-.016f:0.f;
+        fightBill(m,f.offset(0,y),i%2?.661f:.69f,i%3?.923f:.891f,event,i);
     }
     clockFace(m,Face{{-3.5f,8.777f,2.018f},-north},.269f);
 }
@@ -962,7 +1044,7 @@ void drink(Mesh& m,V p,Paint brand){
 
 void smoothLeather(Mesh& m,V center,V radii,Paint p,float heading){
     std::size_t start=m.v.size();
-    m.ball(center,radii,p,14,8,heading);
+    m.ball(center,radii,p,12,8,heading);
     V x=right(heading),y=fwd(heading);
     for(std::size_t i=start;i<m.v.size();i++){
         auto& vert=m.v[i];
@@ -998,8 +1080,8 @@ void chain(Mesh& m,V a,V b,int links,float radius){
         V mid=mix(a,b,(i+.5f)/links),r=(i%2?u:v)*radius;
         V w=(b-a)*(.69f/links);
         V prev=mid+r;
-        for(int j=1;j<=10;j++){
-            float theta=tau*j/10;
+        for(int j=1;j<=8;j++){
+            float theta=tau*j/8;
             V next=mid+r*std::cos(theta)+w*std::sin(theta);
             m.line(prev,next,.004f,steel,4);prev=next;
         }
@@ -1010,6 +1092,7 @@ void sandbag(Hall& hall,V p,float bottom,float top,float radius,Paint leather){
     Mesh& m=hall.fixed;
     hall.solid(p+up*((bottom+top)*.5f),{2*radius,2*radius,top-bottom});
     leather=leather.as(Material::Leather);
+    const int seed=int(-p.y*100);
     float z[]={bottom,bottom+.036f,bottom+.167f,mix(bottom,top,.41f),
                mix(bottom,top,.64f),top-.209f,top-.048f,top};
     float widths[]={.85f,.981f,1,.978f,.957f,1.012f,.994f,.882f};
@@ -1021,6 +1104,14 @@ void sandbag(Hall& hall,V p,float bottom,float top,float radius,Paint leather){
             auto& vertex=m.v[i];
             V radialNormal=unit((vertex.p-p).xy())+up*vertex.n.z;
             vertex.n=unit(mix(vertex.n,radialNormal,.84f));
+            if(j>0&&j<6){
+                float h=vertex.p.z;
+                float rub=smooth((h-.84f)*2.1f)*smooth((top-.11f-h)*3.2f);
+                float grain=.53f+.31f*std::sin(6*h+11*radialNormal.y+seed)+.16f*std::cos(23*radialNormal.y-h);
+                float worn=rub*(.09f+.56f*grain*grain);
+                vertex.ink=ringcloth::faded(leather,rgb(0x98744d),worn);
+                vertex.ink.gloss=.26f+.37f*worn;
+            }
         }
     }
     for(float h:{bottom,top}){
@@ -1037,11 +1128,9 @@ void sandbag(Hall& hall,V p,float bottom,float top,float radius,Paint leather){
             m.line(a,b,.0036f,tint(leather,.58f),4);
         }
     }
-    Face label{p+east*(radius*1.008f)+up*(top-.37f),east};
-    label.box(m,0,0,0,.221f,.208f,.009f,charcoal,.002f);
-    label.patch(m,0,0,.006f,.201f,.189f,canvas);
-    crest(m,label.offset(0,.026f,.009f),.127f,enamel);
-    text(m,label.offset(0,-.048f,.009f),"TIDEWAY",.16f,.022f,enamel,1.46f);
+    tidewear::bagPanel(m,p,radius,z,widths,leather,seed);
+    V front=unit(east+north*(p.y< -4?.218f:-.159f));
+    tidewear::bagStamp(m,p,front,radius,z,widths,tint(canvas,p.y< -4?.82f:.71f));
     V junction=p+up*(top+.397f);
     for(int j=0;j<4;j++){
         V dir=radial(j*pi*.5f+pi*.25f);
@@ -1062,13 +1151,12 @@ void strength(Hall& hall){
         girder(m,{-7.97f,y,3.172f},{x+.087f,y,3.172f},north,.112f,.142f,iron);
         bar(m,{-7.88f,y,2.62f},{x-.13f,y,3.1f},.068f,.068f,steel,north);
     }
-    sandbag(hall,{x,-5.735f},.524f,2.057f,.243f,charcoal);
-    sandbag(hall,{x,-3.7f},.43f,2.052f,.258f,scarlet);
+    sandbag(hall,{x,-5.735f},.524f,2.057f,.243f,Paint{0x242c2e});
+    sandbag(hall,{x,-3.7f},.43f,2.052f,.258f,Paint{0x82372a});
     sandbag(hall,{x,-1.658f},.713f,2.142f,.235f,walnut);
     sign(m,Face{{x+.137f,-3.7f,3.163f},east},2.12f,.385f,"HEAVY BAG",enamel,cream);
-    for(float y:{-4.985f,-2.623f}){
-        fightBill(m,Face{{-7.78f,y,1.834f},east},.59f,.873f,"PIER 9",int(-y));
-    }
+    fightBill(m,Face{{-7.78f,-4.985f,1.834f},east},.625f,.923f,"PIER 9",0);
+    fightBill(m,Face{{-7.78f,-2.623f,1.786f},east},.573f,.845f,"HIGHLINE",1);
     light(hall,{-6.67f,-3.66f,2.616f},amber,4.86f,1.47f);
 }
 
@@ -1183,23 +1271,7 @@ void award(Mesh& m,V p,V n,float scale,Paint plating){
     }
 }
 
-void invoice(Mesh& m,const Face& f,float w,float h,bool due,bool paid=false){
-    constexpr Paint paper{0xf1e6c8,0,.07f,Material::Fabric};
-    f.box(m,0,0,0,w,h,.003f,paper);
-    text(m,f.offset(-.167f*w,.347f*h,.002f),due?"RENT":"GYM",.441f*w,.081f*h,enamel,1.61f);
-    f.patch(m,0,.248f*h,.002f,.842f*w,h*.008f,enamel);
-    for(int i=0;i<9;i++){
-        float y=(.179f-i*.0516f)*h;
-        f.patch(m,-.133f*w,y,.002f,(.466f+(i%3)*.042f)*w,h*.012f,tint(iron,1.48f));
-        f.patch(m,.347f*w,y,.002f,.128f*w,h*.011f,tint(iron,1.55f));
-    }
-    if(!due)return;
-    Face stamp{f.at(.018f*w,-.128f*h,.0035f),f.n,f.u+f.v*.227f};
-    Paint ink=paid?enamel:oxide;
-    stamp.patch(m,0,0,0,w*.891f,h*.178f,ink);
-    stamp.patch(m,0,0,.001f,w*.857f,h*.153f,paper);
-    text(m,stamp.offset(0,0,.002f),paid?"PAID":"OVERDUE",w*(paid?.496f:.777f),h*.084f,ink,1.67f);
-}
+#include "Bill.inl"
 
 void office(Hall& hall){
     Mesh& m=hall.fixed;
