@@ -23,7 +23,7 @@ void Close(FDevice*& Device);
 class FRoundPad final {
     RoundPadDetail::FDevice* Device = nullptr;
     std::uint32_t LastButtons = 0, LastAxis = 0;
-    bool Connected = false, PendingPad = false;
+    bool Connected = false, PendingPad = false, Baseline = false, Lost = false;
 public:
     FRoundPad();
     ~FRoundPad();
@@ -32,4 +32,6 @@ public:
     bool Native(siraj::Controls& Keys, const siraj::Game& Story, float Dt);
     void Feedback(const siraj::Game& Story, bool Foreground);
     void Reset();
+    void Suspend() { Baseline = true; PendingPad = false; }
+    bool Interrupted() const { return Lost; }
 };

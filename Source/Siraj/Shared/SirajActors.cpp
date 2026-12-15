@@ -3335,7 +3335,142 @@ void solvedPose(Skeleton& result,const Pose& pose,const Rig& rig,float scale,flo
     }
 }
 
+// Root travel has already closed the distance. Take the excess lunge out
+// of the recording at close range, keeping both shoes on their own marks.
+void makeRoom(Rig& rig,const Pose& p,float gap,float scale) {
+    if (p.move==Move::Kick || p.move==Move::Evade) return;
+    const float space=.5f*(gap-.427f)/scale;
+    const float excess=rig.head.at(0,.088f,0).y-space;
+    if (excess<=0) return;
+    const float excessLean=std::max(0.f,rig.head.o.y-rig.pelvis.o.y-.117f);
+    const float shift=excess*ramp(excess,0,.056f);
+    const float pitch=std::min(shift,excessLean)/.678f;
+    const Frame settle=Frame{}.rotated(0,pitch);
+    const V hips=rig.pelvis.o;
+    auto sitBack=[&](V v){return hips+settle.dir(v-hips);};
+    V pull={0,rig.head.o.y-sitBack(rig.head.o).y-shift,0};
+    for (const Chain& leg:rig.legs) {
+        const float span=len(leg.b-leg.a)+len(leg.c-leg.b)-.001f;
+        const float height=std::sqrt(std::max(0.f,sq(span)-len2((leg.a+pull-leg.c).xy())));
+        pull.z=std::min(pull.z,leg.c.z+height-leg.a.z);
+    }
+    rig.pelvis.o+=pull;
+    rig.trunk={sitBack(rig.trunk.o)+pull,settle.dir(rig.trunk.x),settle.dir(rig.trunk.y),settle.dir(rig.trunk.z)};
+    rig.chest=sitBack(rig.chest)+pull;
+    rig.neck=sitBack(rig.neck)+pull;
+    rig.head.o=sitBack(rig.head.o)+pull;
+    for (int i=0;i<2;++i) {
+        Chain& arm=rig.arms[i];
+        const V offset=sitBack(arm.a)+pull-arm.a;
+        arm.a+=offset;
+        arm.b+=offset;
+        arm.c+=offset;
+        rig.hands[i].o+=offset;
+        Chain& leg=rig.legs[i];
+        const V aim=unit(leg.c-leg.a),thigh=leg.b-leg.a;
+        const V knee=thigh-aim*dot(aim,thigh);
+        leg=reach(leg.a+pull,leg.c,knee,len(thigh),len(leg.c-leg.b));
+    }
+}
+
+// Fit the moving knuckle to the other performer's actual guard, cheek or
+// torso after retargeting. Never change the contact time or either root.
+void fitStrike(Rig& rig,const Pose& p,float scale,const Rig& other,const Pose& q,float otherScale,
+               const Skeleton* previous=nullptr,float elapsed=-1) {
+    if (p.move<Move::Jab || p.move>Move::Heavy || p.move==Move::Kick || q.move==Move::Evade) return;
+    const V delta=local(q.pos-p.pos,-p.angle);
+    const float facing=ramp(unit(delta).y,.65f,.93f);
+    if (facing<=0) return;
+    const int i=p.move==Move::Jab || p.move==Move::Hook ? 0 : 1;
+    const float side=float(2*i-1);
+    auto opponent=[&](V pt){return (delta+local(pt,q.angle-p.angle)*otherScale)/scale;};
+    const bool body=p.move==Move::Heavy;
+    V target=opponent(other.head.at(-side*.034f,.107f,-.043f));
+    // A high kick can carry the head outside the original punching line.
+    // The hand must not chase it or follow a hit reaction away from us.
+    target.x=clamp(target.x,delta.x/scale-.089f,delta.x/scale+.089f);
+    target.y=clamp(target.y,(delta.y-.245f*otherScale)/scale,(delta.y-.156f*otherScale)/scale);
+    if (body)
+        target=opponent(mix(other.chest,other.neck,.42f))+V{0,-.132f*otherScale/scale,0};
+    if (q.move==Move::Guard) {
+        const Chain& guard=other.arms[1-i];
+        const V mark=body?mix(guard.b,guard.c,.53f):other.hands[1-i].at(0,0,.073f);
+        target=opponent(mark)+V{0,-.052f*otherScale/scale,0};
+    }
+    Chain& arm=rig.arms[i];
+    Frame& hand=rig.hands[i];
+    const float upper=len(arm.b-arm.a),lower=len(arm.c-arm.b),pad=.097f;
+    const float contact=contactPhases[int(p.move)-int(Move::Jab)];
+    const float weight=accent(p.t,.03f,contact,.94f)*facing;
+    if (weight<=0) return;
+    const V recorded=hand.at(0,0,pad);
+    const float range=ramp(len(delta),1.59f,1.12f);
+    const float amount=ramp(weight,0,.86f)*range;
+    if (amount<=0) return;
+    V tip=mix(recorded,target,weight);
+    tip.y=std::min({recorded.y,tip.y,target.y-.122f*(1-weight)});
+    const V pole={side*(p.move==Move::Hook?1.7f:.69f),-.55f,p.move==Move::Hook?-.14f:-1.f};
+    const Chain line=reach(arm.a,tip,pole,upper,lower+pad);
+    const V axis=unit(line.c-line.b);
+    const V wrist=mix(arm.c,line.b+axis*lower,amount);
+    const V aim=unit(arm.c-arm.a),first=arm.b-arm.a;
+    const V elbow=p.captured?unit(first-aim*dot(first,aim),pole):V{side*.689f,-.744f,-1.154f};
+    arm=reach(arm.a,wrist,mix(elbow,pole,amount),upper,lower);
+    // Transport the grip with the forearm, retaining its original roll.
+    const Rotation align=Rotation{cross(hand.z,axis),1+dot(hand.z,axis)}.normalized();
+    hand=interpolate(hand,axial(arm.c,axis,align.apply(hand.y)),amount);
+    // A guard can disappear between two samples. Turn the elbow smoothly
+    // through that change, using simulation time so hit stop holds the pose.
+    if (previous && elapsed>=0 && elapsed<.09f) {
+        auto here=[&](V v){return local(v-p.pos,-p.angle)/scale;};
+        const Chain last={here(previous->shoulders[i]),here(previous->elbows[i]),here(previous->wrists[i])};
+        const float travel=std::max(len(arm.c-last.c),len(arm.b-last.b));
+        const float allowance=elapsed*(p.move==Move::Jab && !p.captured ? 11.6f : 8.7f);
+        if (travel>allowance && len2(last.c-last.b)>.01f) {
+            const float t=allowance/travel;
+            Chain blend=blendChain(last,arm,arm.a,pole,t,nullptr);
+            arm=reach(arm.a,blend.c,blend.b-arm.a,upper,lower);
+            Frame grip=axial(last.c,here(previous->knuckles[i])-last.c,local(previous->palm[i],-p.angle));
+            hand=interpolate(grip,hand,t);
+        }
+    }
+    hand.o=arm.c;
+}
+
+void renderFighter(Mesh& out,const Pose& p,const Person& who,const Rig& rig,Skeleton* result) {
+    const auto start=out.v.size();
+    fighter(out,who,rig,p);
+    float rise=0;
+    // A falling fighter may land on a palm, hip or shoulder before the back.
+    if (p.move==Move::Down) {
+        for(size_t j=start;j<out.v.size();++j)
+            rise=std::max(rise,-out.v[j].p.z);
+    }
+    float scale=p.size*who.shape.height;
+    attachHead(p,rig.head,.088f,scale,rise);
+    if (result) solvedPose(*result,p,rig,scale,rise);
+    place(out,start,p,scale,rise);
+}
+
 } // namespace cast
+
+void drawExchange(Mesh& out,const std::array<Pose,2>& poses,
+                  const std::array<Skeleton*,2>& joints,const std::array<float,2>& elapsed) {
+    const float gap=len(poses[1].pos-poses[0].pos);
+    cast::Person who[]={cast::Person(poses[0]),cast::Person(poses[1])};
+    cast::Rig rig[2];
+    float scale[2];
+    for (int i=0;i<2;++i) {
+        scale[i]=poses[i].size*who[i].shape.height;
+        rig[i]=cast::animate(who[i],poses[i]);
+        cast::retarget(rig[i],who[i],poses[i]);
+        cast::makeRoom(rig[i],poses[i],gap,scale[i]);
+    }
+    for (int i=0;i<2;++i) {
+        cast::fitStrike(rig[i],poses[i],scale[i],rig[1-i],poses[1-i],scale[1-i],joints[i],elapsed[i]);
+        cast::renderFighter(out,poses[i],who[i],rig[i],joints[i]);
+    }
+}
 
 void drawActor(Mesh& out, const Pose& p) {
     drawActor(out,p,nullptr);
@@ -3352,17 +3487,7 @@ void drawActor(Mesh& out,const Pose& p,Skeleton* result) {
     cast::Person who(p);
     cast::Rig rig=cast::animate(who,p);
     cast::retarget(rig,who,p);
-    cast::fighter(out,who,rig,p);
-    float rise=0;
-    // A falling fighter may land on a palm, hip or shoulder before the back.
-    if (p.move==Move::Down) {
-        for(size_t j=start;j<out.v.size();++j)
-            rise=std::max(rise,-out.v[j].p.z);
-    }
-    float scale=p.size*who.shape.height;
-    cast::attachHead(p,rig.head,.088f,scale,rise);
-    if (result) cast::solvedPose(*result,p,rig,scale,rise);
-    cast::place(out,start,p,scale,rise);
+    cast::renderFighter(out,p,who,rig,result);
 }
 
 } // namespace siraj

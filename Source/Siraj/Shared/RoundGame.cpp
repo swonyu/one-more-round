@@ -3,6 +3,19 @@
 #include <sstream>
 #include <locale>
 namespace siraj {
+// An interruption is never a toggle. A press queued between fixed steps must
+// neither confirm a menu choice nor skip a line when the player comes back.
+void Game::interrupt(){
+    pending=0;pendingLook=0;
+    switch(page){
+        case Page::Gym:case Page::District:case Page::Lesson:case Page::Ring:
+        case Page::Opening:case Page::Morning:case Page::AfterBell:
+        case Page::Walkout:case Page::Break:
+            pauseHome=page;returnPage=Page::Pause;switchTo(Page::Pause);
+            break;
+        default:break;
+    }
+}
 void Game::advance(double seconds,Controls input){
     if(!std::isfinite(seconds)||seconds<0)seconds=0;
     accumulator+=std::min(seconds,.12);

@@ -281,7 +281,7 @@ void Game::navigate(const Controls& input){
                 if(input.tap(Mouse)){
                     if((page==Page::Options&&selection!=n-1)||(page==Page::Exhibition&&selection<3)
                         ||(practicePause()&&selection==4))
-                        trigger(selection,input.pointerX<spot.rect.x+spot.rect.w*.5f?-1:1);
+                        trigger(selection,input.pointerX<(spot.split?spot.split:spot.rect.x+spot.rect.w*.5f)?-1:1);
                     else trigger(selection);
                     return;
                 }

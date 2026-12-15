@@ -63,6 +63,9 @@ struct FRoundSession
     int Version=-1,LastQuality=-1,Full=-1,Width=0,Height=0;
     float PointerX=-10,PointerY=-10;
     uint32 LastAxis=0;
+    FDelegateHandle Activation;
+    TAtomic<bool> Deactivated{false};
+    bool AwaitNeutral=false;
     bool Active=true,Visible=false,Started=false,IsCheck=false,FirstSound=true;
     int64 Frames=0;
 #if !UE_BUILD_SHIPPING

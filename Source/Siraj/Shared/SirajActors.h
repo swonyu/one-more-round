@@ -33,6 +33,8 @@ struct Pose {
 };
 constexpr std::array<float,5> contactPhases{.40f,.45f,.50f,.53f,.58f};
 constexpr std::array<float,5> moveReach{1.13f,1.33f,1.04f,1.72f,1.45f};
+void drawExchange(Mesh& out,const std::array<Pose,2>& poses,
+                  const std::array<Skeleton*,2>& joints,const std::array<float,2>& elapsed);
 void drawActor(Mesh& out,const Pose& pose);
 void drawActor(Mesh& out,const Pose& pose,Skeleton* result);
 }

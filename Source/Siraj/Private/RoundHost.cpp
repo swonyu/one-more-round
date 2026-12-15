@@ -8,6 +8,7 @@
 #include "Camera/CameraActor.h"
 #include "Components/AudioComponent.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Widgets/SWindow.h"
 #include "Kismet/GameplayStatics.h"
 #include "ImageUtils.h"
 #include "RoundType.h"
@@ -161,9 +162,17 @@ void FRoundSession::Begin(ARoundController* Owner){
         Player->bAllowSpatialization=false;Player->bOverrideAttenuation=false;
         Player->SetSound(Wave);Player->RegisterComponent();
     }
+    if(!IsCheck&&FSlateApplication::IsInitialized()){
+        Activation=FSlateApplication::Get().OnApplicationActivationStateChanged().AddLambda(
+            [this](bool InFocus){if(!InFocus)Deactivated.Store(true);});
+    }
     Started=true;
 }
 void FRoundSession::End(){
+    if(Activation.IsValid()&&FSlateApplication::IsInitialized()){
+        FSlateApplication::Get().OnApplicationActivationStateChanged().Remove(Activation);
+    }
+    Activation.Reset();
 #if PLATFORM_MAC && !UE_BUILD_SHIPPING
     Tape.End(Story.leave);
 #endif
@@ -199,6 +208,11 @@ siraj::Controls FRoundSession::Poll(float Dt){
     Key(EKeys::One,Quick1);Key(EKeys::Two,Quick2);Key(EKeys::Three,Quick3);
     Key(EKeys::Four,Quick4);Key(EKeys::Five,Quick5);
     bool Native=!IsCheck&&Active&&Pad.Native(Out,Story,Dt);
+    if(Pad.Interrupted()){
+        Story.interrupt();
+        AwaitNeutral=true;LastAxis=0;
+        return {};
+    }
     if(!Native){
     Key(EKeys::Gamepad_FaceButton_Bottom,Live?Slip:Home?Use:Accept);
     Key(EKeys::Gamepad_FaceButton_Right,Live?RoundKick:ReturnTo);
@@ -245,7 +259,27 @@ void FRoundSession::Update(float Dt){
 #if PLATFORM_MAC && !UE_BUILD_SHIPPING
     if(!Tape.Ready())return;
 #endif
-    int32 W=0,H=0;PC->GetViewportSize(W,H);if(W<2||H<2){Pad.Feedback(Story,false);return;}
+    int32 W=0,H=0;PC->GetViewportSize(W,H);
+    const bool Focused=IsCheck||!FSlateApplication::IsInitialized()||FSlateApplication::Get().IsActive();
+    bool Minimized=false;
+    if(!IsCheck&&PC->GetWorld()){
+        if(auto* View=PC->GetWorld()->GetGameViewport()){
+            const auto Window=View->GetWindow();
+            Minimized=Window.IsValid()&&Window->IsWindowMinimized();
+        }
+    }
+    // A background app can stop ticking until after the window reactivates.
+    // Remember the actual focus loss even if the next viewport is valid.
+    if(Deactivated.Exchange(false)||!Focused||Minimized||W<2||H<2){
+        if(!IsCheck&&Active){
+            Active=false;Story.interrupt();LastAxis=0;
+            AwaitNeutral=true;Pad.Suspend();Pad.Feedback(Story,false);
+            if(IsValid(Player))Player->SetPaused(true);
+        }
+        return;
+    }
+    if(!Active&&IsValid(Player))Player->SetPaused(false);
+    Active=true;
 #if !UE_BUILD_SHIPPING
     if(CostLimit)BeginCost(Dt);
     #define OMR_COST_LAP(Field) do { if(Cost)Cost->Field=Cost->Lap(); } while(false)
@@ -253,15 +287,17 @@ void FRoundSession::Update(float Dt){
     #define OMR_COST_LAP(Field) do {} while(false)
 #endif
     Print.viewport(W,H);Width=W;Height=H;
-    const bool Focused=!FSlateApplication::IsInitialized()||FSlateApplication::Get().IsActive();
-    auto Input=Focused&&!IsCheck?Poll(Dt):siraj::Controls{};
-    if(IsCheck){Input={};Exercise(Input);}
-    else if(FSlateApplication::IsInitialized()){
-        bool InFocus=Focused;
-        if(Active&&!InFocus&&(Story.page==siraj::Page::Ring||Story.page==siraj::Page::Gym||Story.page==siraj::Page::District||Story.page==siraj::Page::Lesson||Story.inDialogue()||Story.page==siraj::Page::Walkout)){
-            Input={};Input.pressed=siraj::PauseGame;
+    siraj::Controls Input;
+    if(IsCheck)Exercise(Input);
+    else{
+        Input=Poll(Dt);
+        if(AwaitNeutral){
+            // Do not treat the disconnect notification as a neutral poll.
+            // In particular, a virtual pad may inherit a held D-pad or stick.
+            AwaitNeutral=Pad.Interrupted()||Input.held!=0;
+            Input.pressed=Input.held=0;
+            Input.axisX=Input.axisY=Input.lookX=0;
         }
-        Active=InFocus;
     }
     auto Prev=Story.page;
     OMR_COST_LAP(Input);

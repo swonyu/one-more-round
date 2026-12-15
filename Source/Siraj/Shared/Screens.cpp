@@ -137,7 +137,7 @@ void Press::overlayMenu(Game& g){
                 "Show quick controls in the gym, harbor navigation tips and timing prompts in fights.",
                 "Strengthen the backing behind text and status bars.",
                 "Increase the size of dialogue, instructions and the fight clock.",
-                "Feel L2 resist as you guard and R2 tighten when Drive is ready. Requires a compatible DualSense connection. This switch also controls standard gamepad vibration where available.",
+                "Feel L2 resist as you guard and R2 tighten when Drive is ready. Requires a compatible DualSense connection.",
                 "Auto follows the last controller you used. Choose PlayStation if your controller appears as an Xbox gamepad."};
             type(g.menu()[g.selection].name,1068,347,48,F::Condensed,red,1.4f,0,667);
             rule(*this,1071,433,635);

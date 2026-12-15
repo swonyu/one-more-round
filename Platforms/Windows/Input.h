@@ -17,6 +17,11 @@ class Input {
     float repeat = 0;
     int pointerX = -1, pointerY = -1, deltaX = 0;
     bool usingPad = false, previousSony = false;
+    struct InitialState {
+        bool sample = false, stick = false;
+        uint32_t buttons = 0;
+    };
+    InitialState reconnect[2]{};
     bool moved = false;
     bool leftDown = false, leftTap = false, dragging = false;
     uint32_t rightAction = 0;
@@ -28,6 +33,7 @@ public:
     void secondary(Page page, bool down);
     void wheel(int amount);
     void clear();
+    void interrupt();
     bool captured() const { return dragging || leftDown || rightAction; }
     bool looking() const { return dragging; }
     bool padActive() const { return usingPad; }

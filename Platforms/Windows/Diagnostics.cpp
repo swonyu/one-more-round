@@ -45,10 +45,30 @@ struct Report {
 
 std::string readTestFile(const std::wstring& path) {
     File f(CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr));
-    char buffer[2049];
+    char buffer[8193];
     DWORD bytes = 0;
     require(f && ReadFile(f.handle,buffer,sizeof buffer,&bytes,nullptr),"Reading the diagnostic checkpoint");
     return std::string(buffer,bytes);
+}
+
+void writeTestFile(const std::wstring& path, const std::string& bytes) {
+    File f(CreateFileW(path.c_str(),GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr));
+    DWORD written = 0;
+    require(f && WriteFile(f.handle,bytes.data(),DWORD(bytes.size()),&written,nullptr) && written==bytes.size(),
+            "Writing the diagnostic checkpoint");
+}
+
+bool preserved(const std::wstring& path, const std::string& bytes) {
+    const auto folder = path.substr(0,path.find_last_of(L'\\')+1);
+    WIN32_FIND_DATAW entry{};
+    HANDLE search = FindFirstFileW((path+L".damaged.*").c_str(),&entry);
+    if (search==INVALID_HANDLE_VALUE) return false;
+    bool found = false;
+    do {
+        found = readTestFile(folder+entry.cFileName)==bytes;
+    } while (!found && FindNextFileW(search,&entry));
+    FindClose(search);
+    return found;
 }
 
 void verifySaves(const Report& report) {
@@ -100,7 +120,8 @@ void verifySaves(const Report& report) {
         saves.load(g);
         require(g.restored && !g.saveFailed && g.serialize()==two,"Primary loss did not recover the backup");
         saves.flush(g);
-        require(readTestFile(primary)==two && readTestFile(backup)==two,"Repair replaced the last good backup");
+        require(readTestFile(primary)==two && readTestFile(backup)==two && preserved(primary,""),
+                "Repair lost the damaged file or replaced the last good backup");
     }
     {
         Game g;
@@ -109,6 +130,82 @@ void verifySaves(const Report& report) {
         require(!g.restored && g.serialize()==two,"Cold reload failed after repair");
     }
     report.note("PASS  First save, rotation, invalid state, denied replacement, retry, recovery and cold reload");
+
+    auto start = [](Game& g) {
+        g.career = {};
+        g.career.has = true;
+        g.page = Page::Opening;
+        g.checkpoint();
+    };
+    {
+        auto first = report.directory + L"\\settings";
+        Game g;
+        Journal saves(first);
+        saves.load(g);
+        g.prefs.hud=1; g.configDirty=true; ++g.saveVersion;
+        saves.flush(g);
+        start(g);
+        saves.flush(g);
+        require(!g.saveFailed && readTestFile(first+L"\\career.sav")==g.serialize()
+                && readTestFile(first+L"\\career.bak")==g.serialize(),"First career left settings as its backup");
+    }
+    {
+        writeTestFile(primary,two);
+        writeTestFile(backup,one);
+        Game g;
+        Journal saves(slot);
+        {
+            File hidden(CreateFileW(primary.c_str(),GENERIC_READ,0,nullptr,OPEN_EXISTING,0,nullptr));
+            require(bool(hidden),"Cannot deny the initial read");
+            saves.load(g);
+            require(g.saveFailed && g.restored && g.serialize()==one,"Read error hid the surviving backup");
+        }
+        saves.flush(g,true);
+        require(g.saveFailed && g.configDirty && readTestFile(primary)==two && readTestFile(backup)==one,
+                "A newly readable career was overwritten");
+        require(DeleteFileW(primary.c_str())!=0,"Cannot remove the diagnostic obstruction");
+        g.global=3.9f; saves.flush(g);
+        require(g.saveFailed && g.configDirty,"Read failure ignored the retry interval");
+        g.global=4.1f; saves.flush(g);
+        require(!g.saveFailed && readTestFile(primary)==one && readTestFile(backup)==one,
+                "Safe retry failed after the obstruction cleared");
+    }
+    {
+        writeTestFile(primary,two);
+        writeTestFile(backup,two);
+        Game g;
+        Journal saves(slot);
+        saves.load(g);
+        start(g);
+        {
+            File guard(CreateFileW(backup.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr));
+            require(bool(guard),"Cannot protect the backup");
+            saves.flush(g);
+            require(g.saveFailed && g.careerDirty && readTestFile(backup)==two,"Failed mirror was marked saved");
+        }
+        g.page=Page::Gym;
+        saves.flush(g,true);
+        require(!g.saveFailed && readTestFile(primary)==g.serialize() && readTestFile(backup)==g.serialize(),
+                "Restart retry retained the previous career");
+    }
+    {
+        const std::string large(8000,'x');
+        writeTestFile(primary,"bad");
+        writeTestFile(backup,large);
+        Game g;
+        Journal saves(slot);
+        saves.load(g);
+        g.configDirty=true; ++g.saveVersion;
+        saves.flush(g,true);
+        require(g.saveFailed && readTestFile(primary)=="bad" && readTestFile(backup)==large,
+                "Settings overwrote damaged records");
+        start(g);
+        saves.flush(g);
+        require(!g.saveFailed && preserved(primary,"") && preserved(primary,"bad") && preserved(backup,large)
+                && readTestFile(primary)==g.serialize() && readTestFile(backup)==g.serialize(),
+                "New Career lost damaged bytes or failed to restore redundancy");
+    }
+    report.note("PASS  Settings before career, unreadable slots, restart retry and complete damage archives");
 }
 
 void verifyInput(const Report& report) {

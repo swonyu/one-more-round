@@ -11,7 +11,7 @@ inline Resistance resistance(const Game& g){
         if(d.index>=d.count||d.taken||std::abs(d.center()-d.timer)>.54f)return {};
         return {d.target()==Cover?.16f:0.f,d.target()==Finish?.26f:0.f};
     }
-    if(g.page!=Page::Ring||g.bout.winner>=0||g.bout.announce>0)return {};
+    if(g.page!=Page::Ring||g.bout.winner>=0||g.bout.clock<Bout::opening)return {};
     const auto& f=g.bout.fighter[0];
     if(f.hp<=0||f.move==Move::Down||f.move==Move::Stagger)return {};
     const float left=f.blockLock>0?0.f:f.guarding?.28f:.16f;

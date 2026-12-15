@@ -92,7 +92,10 @@ void Press::choices(Game& game,float x,float y,float w,float h,int style){
         const bool active=game.selection==i&&item.enabled;
         const float pulse=.5f+.5f*std::sin(game.global*2.9f);
         const float indent=active?10.f-5.f*clamp(game.menuTween/.15f):0;
-        if(item.enabled)game.hotspots.push_back({{x-10,py,w+20,h},i});
+        const bool adjust=!item.detail.empty()&&(game.page==Page::Options||
+            (game.page==Page::Exhibition&&i<3)||(game.practicePause()&&i==4));
+        const float center=x+w*.80f;
+        if(item.enabled)game.hotspots.push_back({{x-10,py,w+20,h},i,adjust?center:0.f});
         Ink label=item.enabled?(active?night:paper.fade(.88f)):fog.fade(.34f);
         if(style==1){
             const float cy=py+h*.5f;
@@ -130,10 +133,15 @@ void Press::choices(Game& game,float x,float y,float w,float h,int style){
             float col=item.detail.empty()?w-50:w*.61f;
             type(item.name,x+17+indent,py+(h-cap)*.5f,cap,Face::Condensed,label,.65f,0,col);
             if(!item.detail.empty()){
-                const bool adjust=game.page==Page::Options||(game.page==Page::Exhibition&&i<3)||
-                    (game.practicePause()&&i==4);
-                auto value=adjust&&active?"<  "+item.detail+"  >":item.detail;
-                type(value,x+w-20,py+(h-cap*.8f)*.5f,cap*.8f,Face::Condensed,label,.3f,1,w*.35f);
+                if(adjust){
+                    // The arrows and the mouse hit areas share the same midpoint,
+                    // even when the setting changes from On to a long label.
+                    float line=py+(h-cap*.8f)*.5f;
+                    type(item.detail,center,line,cap*.8f,Face::Condensed,label,.3f,.5f,w*.26f);
+                    if(active)for(float side:{-1.f,1.f}){
+                        type(side<0?"<":">",center+side*w*.16f,line,cap*.8f,Face::Condensed,label,.3f,.5f,w*.04f);
+                    }
+                }else type(item.detail,x+w-20,py+(h-cap*.8f)*.5f,cap*.8f,Face::Condensed,label,.3f,1,w*.35f);
             }
         }
     }

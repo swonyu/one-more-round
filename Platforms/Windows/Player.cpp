@@ -9,15 +9,6 @@ namespace roundpc {
 namespace {
 using Clock = std::chrono::steady_clock;
 
-void pauseForInterruption(Game& game) {
-    if (!isAction(game.page) && game.page != Page::Walkout && game.page != Page::Break) return;
-    Controls pause;
-    pause.pad = game.padMode;
-    pause.playStation = game.playStation;
-    pause.pressed = PauseGame;
-    game.advance(Game::step,pause);
-}
-
 int play() {
     Game game;
     Press canvas;
@@ -75,9 +66,9 @@ int play() {
         bool hadController = controller.connected() && game.padMode;
         const auto* pad = controller.poll();
         if (hadController && !pad) {
-            pauseForInterruption(game);
+            game.interrupt();
             game.padMode = false;
-            window.input.clear();
+            window.input.interrupt();
         }
 
         canvas.viewport(width,height);
@@ -99,13 +90,13 @@ int play() {
         if (result == DXGI_ERROR_DEVICE_REMOVED || result == DXGI_ERROR_DEVICE_RESET) {
             controller.silence();
             sound.pause(true);
-            pauseForInterruption(game);
+            game.interrupt();window.input.interrupt();
             renderer.reset();
             renderer = std::make_unique<Renderer>(window.handle());
             last = Clock::now();
         } else if (result == DXGI_STATUS_OCCLUDED) {
             // A covered window should not advance a timed lesson or keep drawing at full speed.
-            pauseForInterruption(game);
+            game.interrupt();window.input.interrupt();
             controller.silence();
             sound.pause(true);
             MsgWaitForMultipleObjectsEx(0,nullptr,150,QS_ALLINPUT,MWMO_INPUTAVAILABLE);

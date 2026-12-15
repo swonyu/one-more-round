@@ -27,7 +27,7 @@ import tempfile
 import zlib
 
 
-SUITES = ('SavePolicy', 'HarborAudio', 'ScenePlayback', 'HarborJourney', 'Fleet', 'Season', 'Practice', 'Record')
+SUITES = ('SavePolicy', 'HarborAudio', 'ScenePlayback', 'HarborJourney', 'Fleet', 'Season', 'Practice', 'Interruption', 'Record')
 WARNINGS = ['-Wall', '-Wextra', '-Werror', '-Wshadow', '-fno-exceptions', '-fno-rtti']
 
 
@@ -90,7 +90,7 @@ def check(project, suites, folder):
             if not shutil.which(tool):
                 raise SystemExit(f'Record requires {tool} on PATH.')
     inputs = [tests / (s + ('.py' if s == 'Record' else '.cpp')) for s in suites]
-    if {'ScenePlayback', 'Season', 'Practice'}.intersection(suites):
+    if {'ScenePlayback', 'Season', 'Practice', 'Interruption'}.intersection(suites):
         inputs.append(runtime / 'Press.bin')
     if {'Season', 'Practice'}.intersection(suites):
         inputs.append(runtime / 'Motion.bin')
@@ -140,6 +140,11 @@ def check(project, suites, folder):
                 run(*flags, '-std=c++17', '-O1', '-Wno-unknown-pragmas', *save, test,
                     *objects, '-o', binary)
                 run(binary, runtime, folder / 'careers')
+            elif suite == 'Interruption':
+                # A mock replaces the Apple controller reader. No HID access.
+                adapter = ['-I', private, private / 'RoundPad.cpp'] if sys.platform == 'darwin' else []
+                run(*flags, '-std=c++17', *adapter, test, *objects, '-o', binary)
+                run(binary, runtime / 'Press.bin')
             else:
                 run(*flags, '-std=c++17', test, *objects, '-o', binary)
                 data = {'Practice': runtime, 'ScenePlayback': runtime / 'Press.bin'}

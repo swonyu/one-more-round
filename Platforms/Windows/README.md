@@ -6,7 +6,13 @@ This native Windows companion runs the shared C++ game in a Direct3D 11 player. 
 
 Extract the whole folder. Keep **One More Round.exe**, **SDL3.dll** and **SDL3-LICENSE.txt** together. Run **One More Round.exe** on 64-bit Windows 10 or 11 with a Direct3D 11 graphics driver. The player requires no installer, account or network connection. The executable and SDL library are unsigned.
 
-Try **New Career** to open Tideway Gym. Pick **Exhibition** to choose a venue and opponent or enter free practice.
+Choose **New Career** to open Tideway Gym. Help two students a day, choose what to spend on the gym and fight for the rent. You can carry on after a loss. The rent and the last fight both matter.
+
+**Exhibition** lets you choose the venue and opponent. In **Rules**, use left and right to select a normal three-round bout, free practice, or a specific attack to defend. Change drills from Pause to keep your counters. Drive needs 50 focus and 25 stamina.
+
+In the gym, press **Triangle**, **Y** or **Tab** to walk outside. Press it again to open the harbor map. Follow a route on your own or select assisted walking. Move the stick or press a movement key to take control again. On day one, visit Mr. Oki at Night Noodles to settle an old tab. Roadwork starts at Bay Lookout and takes you through four gates.
+
+If a match or scene pauses when you switch apps or disconnect a controller, release the buttons you were holding. Choose **Resume** with a fresh press.
 
 ### DualSense
 
@@ -43,6 +49,8 @@ Use **F11** or **Alt+Enter** to switch between windowed and borderless fullscree
 The local slot lives in `%LOCALAPPDATA%\OneMoreRound\Native`. It is separate from the Unreal save. The player writes checkpoints after career events and settings changes. **Continue** returns to the gym after the last checkpoint or to the ending after completion. A match in progress restarts from the saved career state.
 
 The player verifies a staged save with the game's decoder before replacing `career.sav`. A previous valid checkpoint lives in `career.bak`. If the primary file is damaged, the player loads the backup and attempts a repair. If a save warning appears, keep the game open and check free space and write access to the local folder. Only one instance can write the slot.
+
+When a damaged file is replaced it is kept beside the save with a unique name containing `.damaged.`. Starting another career deliberately resets both active checkpoints. Back up the entire folder before starting over if you want to keep the old week. The player refuses to replace an unreadable or newer save.
 
 ## Rebuild from the project
 

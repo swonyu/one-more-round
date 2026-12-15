@@ -102,19 +102,13 @@ bool Window::dimensions(int& width, int& height) const {
 void Window::focusLost() {
     if (controller) controller->silence();
     if (GetCapture() == native) ReleaseCapture();
-    input.clear();
-    pauseOnReturn = isAction(game.page) || game.page == Page::Walkout || game.page == Page::Break;
+    input.interrupt();
+    pauseOnReturn = true;
 }
 void Window::pauseIfNeeded() {
     if (!pauseOnReturn) return;
     pauseOnReturn = false;
-    game.pending = 0;
-    game.pendingLook = 0;
-    Controls pause;
-    pause.pressed = PauseGame;
-    pause.pad = game.padMode;
-    pause.playStation = game.playStation;
-    game.advance(Game::step,pause);
+    game.interrupt();
 }
 
 LRESULT CALLBACK Window::procedure(HWND handle, UINT message, WPARAM wp, LPARAM lp) {
@@ -197,7 +191,8 @@ LRESULT Window::dispatch(UINT message, WPARAM wp, LPARAM lp) {
             }
             if (code == VK_SHIFT)
                 code = MapVirtualKeyW(UINT((lp>>16)&0xff),MAPVK_VSC_TO_VK_EX);
-            input.key(code,down);
+            // Ignore OS key repeats, including a held Enter on focus return.
+            if (!down || !(lp & (1u<<30))) input.key(code,down);
             return 0;
         }
         case WM_MOUSEMOVE:

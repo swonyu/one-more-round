@@ -167,7 +167,8 @@ void banner(Press& p,const Game& game){
     p.slant(858,191,113,9,11,bellOrange);
     headline(p,b.practice?"PRACTICE":"ROUND "+number(b.round),969,66,18,bone,132,.5f,.112f,1,.06f);
     slashes(p,1031,65,19,bellOrange);
-    headline(p,timer,951,102,72,sec<=10&&!b.practice?bellOrange:bone,171,.5f,.145f,1.07f,.005f);
+    const bool large=game.prefs.hud;
+    headline(p,timer,951,large?97:102,large?82:72,sec<=10&&!b.practice?bellOrange:bone,large?195:171,.5f,.145f,1.07f,.005f);
 }
 }
 void Press::ring(Game& g){

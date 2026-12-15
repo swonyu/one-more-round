@@ -95,6 +95,7 @@ struct Exchange {
 };
 struct Mote {V pos,vel; float life=0,start=0,r=0; Color tint;};
 struct Bout {
+    static constexpr float opening=.38f;
     Exchange fighter[2];
     float remaining=75,actionTime=0,freeze=0,reaction=0,shake=0,pulse=0,slow=0,announce=0,clock=0;
     int round=1,playerRounds=0,opponentRounds=0;
@@ -123,7 +124,7 @@ struct Box {
     float x=0,y=0,w=0,h=0;
     bool has(float px,float py)const{return px>=x&&py>=y&&px<x+w&&py<y+h;}
 };
-struct Choice {Box rect; int token;};
+struct Choice {Box rect; int token; float split=0;};
 struct FaceTake {
     Skeleton joints{};
     bool externalArms=false;
@@ -191,6 +192,7 @@ struct Game {
     float leadPhase=0,leadFatigue=0,leadTime=0,leadFlash=0;
     MotionLibrary captures;
     void advance(double dt,Controls input);
+    void interrupt();
     void tick(const Controls& input);
     void navigate(const Controls& input);
     void switchTo(Page next,int row=0);

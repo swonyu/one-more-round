@@ -136,6 +136,10 @@ void Input::wheel(int amount) {
     if (amount) { downEvents |= amount > 0 ? North : South; usingPad = false; }
 }
 void Input::clear() { *this = Input{}; }
+void Input::interrupt() {
+    clear();
+    reconnect[0].sample = reconnect[1].sample = true;
+}
 
 Controls Input::sample(Page page, const Press& canvas, float dt,
                        const XINPUT_GAMEPAD* pad, bool sony) {
@@ -160,8 +164,21 @@ Controls Input::sample(Page page, const Press& canvas, float dt,
         uint32_t bits = pad->wButtons;
         if (pad->bLeftTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD) bits |= axisLT;
         if (pad->bRightTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD) bits |= axisRT;
-        const V left = stick(pad->sThumbLX, pad->sThumbLY);
+        V left = stick(pad->sThumbLX, pad->sThumbLY);
         const V right = stick(pad->sThumbRX, pad->sThumbRY);
+        // A virtual Xbox pad can appear before the Sony pad reconnects. Each
+        // source must release its own initial inputs before generating edges
+        // or engaging menu repeat. Unrelated fresh presses still work.
+        auto& initial = reconnect[sony ? 1 : 0];
+        if (initial.sample) {
+            initial.buttons = bits;
+            initial.stick = cardinal(left) != 0;
+            initial.sample = false;
+        }
+        initial.buttons &= bits;
+        bits &= ~initial.buttons;
+        initial.stick &= cardinal(left) != 0;
+        if (initial.stick) left = {};
         const uint32_t direction = cardinal(left);
         const uint32_t newPress = padButtons(page, bits & ~previousButtons);
         const uint32_t flick = direction & ~stickDirection;

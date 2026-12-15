@@ -8,7 +8,10 @@ class Journal {
     std::wstring directory;
     File lock;
     bool preserveBrokenSlot = false;
-    bool readError = false;
+    bool hasCareer = false, seedBoth = false;
+    // The Windows format has no generation counter. Compare the exact validated
+    // payload at each path, including any replacement still awaiting a reread.
+    std::string observed[2], pendingBackup;
     int lastAttempt = -1;
     double retryAfter = 0;
     bool commit(const Game& game);

@@ -16,6 +16,10 @@ Exhibition opens on a three-round match. Each round lasts 75 seconds. Change **R
 
 In a regular fight, guard to absorb a strike or time a slip to create an opening. Watch the amber focus meter. Drive needs at least 50 focus and 25 stamina. Training a student in the afternoon can change what Ren does on the final night.
 
+### Coming back to a match
+
+Switching apps during play or a cutscene puts you in Pause. If you were already in Settings, the guide or Pause, the same screen stays open. A native DualSense disconnect during play also pauses. Release any buttons you were holding, then press Cross or Enter on Resume. The trigger test uses simulated input. Motor strength still needs a physical controller check.
+
 ## Development build
 
 This private source tree targets Unreal Engine 5.9 on Apple silicon and Windows x64. Production art, performance, input and packaging are still in development. No Steam login is required to play locally.
@@ -41,7 +45,7 @@ On macOS, run the eight checks with Python 3.9 or newer, clang++ with C++20 supp
 python3 Tools/Build/check.py
 ```
 
-This builds the gameplay code and runs the save recovery, spatial audio, scene, route, street traffic, season, practice drill and recording tests in a fresh temporary directory. To inspect the four endings, add `-f EndingFixtures` with a new directory name. The runner exports synthetic journals and their checksums. It never needs a player's save folder. The day and tournament replays exercise simulated input. The packaged game and physical controller require separate checks.
+This builds the gameplay code and runs the save recovery, spatial audio, scene, route, street traffic, season, practice drill, interruption and recording tests in a fresh temporary directory. To inspect the four endings, add `-f EndingFixtures` with a new directory name. The runner exports synthetic journals and their checksums. It never needs a player's save folder. The day and tournament replays exercise simulated input. The packaged game and physical controller require separate checks.
 
 ## Play
 

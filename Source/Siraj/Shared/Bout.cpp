@@ -339,7 +339,7 @@ void Game::fight(const Controls& input){
     }
     float dt=bout.slow>0?step*.39f:step;lower(bout.slow,step);
     bout.clock+=dt;
-    if(bout.clock<.38f)return;
+    if(bout.clock<Bout::opening)return;
     bout.actionTime+=dt;
     if(!bout.practice)bout.remaining=std::max(0.f,bout.remaining-dt);
     if(!bout.warned&&bout.remaining<=10){bout.warned=true;sound(Sound::Count,.76f);}

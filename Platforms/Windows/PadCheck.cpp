@@ -86,6 +86,35 @@ void controls() {
     auto fallback = input.sample(Page::Title,press,.016f,&xbox);
     requirePad(fallback.pad && !fallback.playStation && fallback.tap(Accept),"Xbox prompt switching failed");
     requirePad(!input.sample(Page::Title,press,.016f,nullptr).pad,"Disconnect retained controller state");
+    for (auto bit : {0u,1u,6u}) {
+        input.interrupt();
+        input.sample(Page::Pause,press,.016f,nullptr);
+        requirePad(!read(Page::Pause,1u<<bit).pressed && !read(Page::Pause,1u<<bit).pressed,
+                   "A held controller button resumed on reconnect");
+        read(Page::Pause);
+        requirePad(read(Page::Pause,1u<<bit).pressed!=0,"Released controller remained locked");
+        read(Page::Pause);
+    }
+
+    input.interrupt();
+    input.sample(Page::Pause,press,.016f,nullptr);
+    xbox={};
+    input.sample(Page::Pause,press,.016f,&xbox);
+    for (int i=0; i<60; ++i) {
+        const auto held=read(Page::Pause,1u | (1u<<11),{32767,0,0,0,0,0});
+        requirePad(!held.pressed && !held.held,"Reconnected Sony input moved or confirmed Pause");
+    }
+    read(Page::Pause);
+    requirePad(read(Page::Pause,1u).tap(Accept),"Fresh Sony Cross ignored after Xbox fallback");
+    read(Page::Pause);
+    input.interrupt();
+    xbox.wButtons=XINPUT_GAMEPAD_DPAD_RIGHT;
+    for (int i=0; i<60; ++i)
+        requirePad(!input.sample(Page::Options,press,.016f,&xbox).pressed,"Held Xbox input changed setting");
+    xbox.wButtons=0;input.sample(Page::Options,press,.016f,&xbox);
+    xbox.wButtons=XINPUT_GAMEPAD_DPAD_RIGHT;
+    requirePad(input.sample(Page::Options,press,.016f,&xbox).tap(East),"Fresh Xbox input lost");
+    read(Page::Options);
 
     Game game;
     game.page=Page::Options;
@@ -111,6 +140,10 @@ void feedback() {
     game.page=Page::Ring;
     game.padMode=game.playStation=true;
     auto& fighter=game.bout.fighter[0];
+    requirePad(quiet(game),"Feedback before the opening bell");
+    game.bout.clock=Bout::opening;
+    game.bout.announce=.46f;
+    game.bout.headline="PERFECT GUARD";
     fighter.focus=49.99f;
     const auto idle=resistance(game);
     fighter.focus=50; fighter.gas=25; fighter.guarding=true;

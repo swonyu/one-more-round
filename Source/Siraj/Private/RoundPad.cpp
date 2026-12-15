@@ -41,11 +41,10 @@ bool FRoundPad::Native(siraj::Controls& Keys, const siraj::Game& Story, float Dt
     const bool Fight = Story.page == Page::Ring;
     const bool Live = Fight || Story.page == Page::Lesson;
     RoundPadDetail::FState Pad;
+    Lost = false;
     if (!RoundPadDetail::Read(Device,Pad)) {
-        if (Connected && Story.padMode && Story.playStation && (Home || Live || Story.inDialogue() ||
-            Story.page == Page::Walkout || Story.page == Page::Break)) {
-            Keys.pressed |= PauseGame;
-        }
+        Lost = Connected && Story.padMode && Story.playStation;
+        if (Connected) Suspend();
         LastButtons = LastAxis = 0;
         Connected = PendingPad = false;
         return false;
@@ -63,7 +62,7 @@ bool FRoundPad::Native(siraj::Controls& Keys, const siraj::Game& Story, float Dt
         if (Down) {
             Held |= Mask;
             Keys.held |= Action;
-            if (!(LastButtons & Mask)) { Keys.pressed |= Action; Active = true; }
+            if (!Baseline && !(LastButtons & Mask)) { Keys.pressed |= Action; Active = true; }
         }
         Mask <<= 1;
     };
@@ -99,12 +98,13 @@ bool FRoundPad::Native(siraj::Controls& Keys, const siraj::Game& Story, float Dt
         Keys.axisY = Y;
         Active |= X != 0 || Y != 0;
     } else {
-        const auto Pressed = Direction & ~LastAxis;
+        const auto Pressed = Baseline ? 0u : (Direction & ~LastAxis);
         Keys.pressed |= Pressed;
         Keys.held |= Direction;
         Active |= Pressed != 0;
     }
     LastAxis = Direction;
+    Baseline = false;
     if (Home) {
         const float Turn = Axis(Pad.rx);
         Keys.lookX += Turn * clamp(Dt,0,.1f) * 790.f;
@@ -124,5 +124,5 @@ void FRoundPad::Feedback(const siraj::Game& Story, bool Foreground) {
 void FRoundPad::Reset() {
     if (Device) RoundPadDetail::Close(Device);
     LastButtons = LastAxis = 0;
-    Connected = PendingPad = false;
+    Connected = PendingPad = Baseline = Lost = false;
 }

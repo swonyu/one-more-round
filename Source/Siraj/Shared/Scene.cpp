@@ -113,8 +113,7 @@ void Game::makeView(){
 }
 void Game::renderPeople(){
     const Page active=scenePage();
-    auto add=[this](Pose p){
-        Skeleton capture{};
+    auto prepare=[this](Pose& p,Skeleton& capture){
         if(captures.sample(p,capture))p.captured=&capture;
         if(p.variant==0 && p.kind==Kind::Fighter){
             leadVisible=true;
@@ -128,13 +127,19 @@ void Game::renderPeople(){
         p.hideHead|=track.external;
         p.headFrame=&track.frame;
         p.nativeArms=track.externalArms&&p.kind==Kind::Fighter;
-        drawActor(motion,p,p.nativeArms?&track.joints:nullptr);
-        if(p.variant==0)leadFrame=track.frame;
+        return p.nativeArms?&track.joints:nullptr;
+    };
+    auto add=[&](Pose p){
+        Skeleton capture{};
+        Skeleton* joints=prepare(p,capture);
+        drawActor(motion,p,joints);
+        if(p.variant==0)leadFrame=*p.headFrame;
     };
     if(active==Page::Ring || active==Page::Break || active==Page::Verdict ||active==Page::Walkout||active==Page::Receipt) {
+        std::array<Pose,2> pair{};
         for(int i=0;i<2;i++){
             auto& f=bout.fighter[i];
-            Pose p{};p.pos=f.pos;p.variant=f.actor;p.angle=f.angle;p.fighting=true;p.move=f.move;
+            Pose& p=pair[i];p.pos=f.pos;p.variant=f.actor;p.angle=f.angle;p.fighting=true;p.move=f.move;
             p.time=bout.actionTime+i*.57f;p.fatigue=clamp(1-f.gas/f.maxGas+.31f*(1-f.hp/f.maxHp));
             p.t=f.duration>0?f.phase():f.step;p.lean=dot(f.drift,right(f.angle))*.34f;
             p.flash=f.glow*2.5f;p.speed=f.speed;
@@ -146,8 +151,33 @@ void Game::renderPeople(){
             }
             if(active==Page::Break){p.move=Move::Breathe;p.time=sceneTime;}
             p.detail=len(camera.eye-p.pos)>6.2f?1:2;
-            add(p);
         }
+        if(active==Page::Ring){
+            Skeleton samples[2]{};
+            std::array<Skeleton*,2> joints{};
+            std::array<float,2> elapsed{};
+            for(int i=0;i<2;++i){
+                Pose& pose=pair[i];
+                FaceTake& track=faces[std::clamp(pose.variant,0,8)];
+                elapsed[i]=track.move==pose.move&&pose.t>=track.phase?pose.time-track.time:-1;
+                prepare(pose,samples[i]);
+                // Hold the intercepted glove through the freeze on a guard
+                // break, then blend the block into the stagger.
+                const auto& f=bout.fighter[i];
+                if(f.move==Move::Stagger&&f.blockLock>.80f){
+                    Pose guard=pose;
+                    guard.move=Move::Guard;guard.t=f.step;
+                    if(captures.sample(guard,samples[i])){
+                        pose.captured=&samples[i];
+                        pose.captureMix=guard.captureMix*(1-smooth(f.time/.09f));
+                    }
+                    if(f.time==0){pose.move=Move::Guard;pose.t=f.step;}
+                }
+                joints[i]=&track.joints;
+            }
+            drawExchange(motion,pair,joints,elapsed);
+            leadFrame=*pair[0].headFrame;
+        }else for(auto& p:pair)add(p);
         for(auto& drop:bout.drops)if(drop.life>0&&active==Page::Ring){
             V end=drop.pos+drop.vel*.0055f;
             motion.line(drop.pos,end,drop.r*clamp(drop.life*12),{drop.tint,.48f,.89f,Surface::Water},3);
