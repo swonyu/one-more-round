@@ -1,5 +1,6 @@
 """Unreal Editor commandlet for the game's real-time surface library."""
 import os
+import runpy
 from pathlib import Path
 import unreal as u
 lib=u.MaterialEditingLibrary
@@ -78,4 +79,6 @@ def material(name,skin):
     info('Saved '+name)
 material('M_Tideway',False)
 material('M_Fighter',True)
+runpy.run_path(str(here / 'HarborSky.py'))
+runpy.run_path(str(here / 'MoriSkin.py'))
 info('FINISHED')

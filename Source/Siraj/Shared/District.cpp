@@ -1,5 +1,6 @@
 #include "District.h"
 #include "RoundGame.h"
+#include "Fishers.inl"
 namespace siraj {
 const Stop visits[6]={
     {Place::Noodles,"Mr. Oki","Two meal tickets",
@@ -58,7 +59,7 @@ Place Game::orderStop(int row)const{
 void Game::enterStreet(){
     if(outside){closeMap();return;}
     hall=Hall{};street=Outing{};
-    street.late=career.classes()>=2;street.block.build(street.late);
+    street.late=career.classes()>=2;street.block.build(street.late,prefs.quality>=2);
     hall.fixed=std::move(street.block.fixed);
     hall.lights=std::move(street.block.lights);
     hall.venue=street.late?Venue::Rooftop:Venue::Gym;
@@ -328,6 +329,7 @@ void Game::streetView(){
     camera={eye,target,39.f+nearWall*15.f+dash*4.f};
 }
 void Game::districtPeople(){
+    fishers::draw(motion,camera,walking,street.elapsed,street.late,aspect);
     V sight=unit(camera.target-camera.eye);
     const auto& stall=landmark(Place::Noodles);
     const V counterOrigin=stall.door-stall.outward*.9f;

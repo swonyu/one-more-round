@@ -18,8 +18,50 @@
 #include "RenderUtils.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "UnrealClient.h"
+#if !UE_BUILD_SHIPPING
+#include "DynamicRHI.h"
+#include "GroomComponent.h"
+#include "RenderTimer.h"
+#endif
 
 DEFINE_LOG_CATEGORY(LogTideway);
+
+#if !UE_BUILD_SHIPPING
+void FRoundSession::BeginCost(float Dt){
+    const double Now=FPlatformTime::Seconds();
+    if(Cost){
+        Cost->Wall=1000.*(Now-Cost->Start);
+        // Latest UE unit samples, possibly delayed. These tracks overlap.
+        if(GFrameCounter==Cost->EngineFrame+1){
+            Cost->GT=FPlatformTime::ToMilliseconds(GGameThreadTime);
+            Cost->GTWait=FPlatformTime::ToMilliseconds(GGameThreadWaitTime);
+            Cost->RT=FPlatformTime::ToMilliseconds(GRenderThreadTime);
+            Cost->RTWait=FPlatformTime::ToMilliseconds(GRenderThreadWaitTime);
+            Cost->RHI=FPlatformTime::ToMilliseconds(GRHIThreadTime);
+            const uint32 Cycles=RHIGetGPUFrameCycles(0);
+            if(Cycles)Cost->GPU=FPlatformTime::ToMilliseconds(Cycles);
+        }
+    }
+    Cost=nullptr;
+    if(Costs.Num()>=CostLimit){CostLimit=0;return;}
+    Cost=&Costs.AddDefaulted_GetRef();
+    Cost->EngineFrame=GFrameCounter;
+    Cost->Start=Cost->Last=Now;
+    Cost->Delta=1000.*Dt;
+}
+void FRoundSession::DumpCosts()const{
+    if(Costs.IsEmpty())return;
+    UE_LOG(LogTideway,Display,TEXT("OMR cost,frame,page,world,q,shot,verts,tris,live,grooms,hiddenGroomTicks,draws,groups,wallMs,dtMs,inputMs,simMs,settingsMs,castLoadMs,sceneMs,setMs,transferMs,poseMs,auxMs,layoutMs,canvasMs,gtMs,gtWaitMs,rtMs,rtWaitMs,rhiMs,gpuMs"));
+    int32 N=0;
+    for(const auto& R:Costs){
+        ++N;
+        UE_LOG(LogTideway,Display,TEXT("OMR cost,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f"),
+            N,R.Page,R.Version,R.Quality,R.Shot,R.Verts,R.Tris,R.Live,R.Grooms,R.HiddenGroomTicks,R.Draws,R.Groups,
+            R.Wall,R.Delta,R.Input,R.Sim,R.Settings,R.CastLoad,R.Scene,R.Set,R.Transfer,R.Pose,R.Aux,
+            R.Layout,R.Canvas,R.GT,R.GTWait,R.RT,R.RTWait,R.RHI,R.GPU);
+    }
+}
+#endif
 ARoundGameMode::ARoundGameMode(){
     DefaultPawnClass=nullptr;
     PlayerControllerClass=ARoundController::StaticClass();
@@ -64,6 +106,10 @@ void FRoundSession::Begin(ARoundController* Owner){
     PC=Owner;
 #if !UE_BUILD_SHIPPING
     IsCheck=FParse::Value(FCommandLine::Get(),TEXT("OMRCheck="),Scenario);
+    if(FParse::Param(FCommandLine::Get(),TEXT("OMRFrameCost"))){
+        CostLimit=8192;
+        Costs.Reserve(CostLimit);
+    }
 #endif
 #if PLATFORM_MAC && !UE_BUILD_SHIPPING
     if(IsCheck&&FParse::Param(FCommandLine::Get(),TEXT("OMRTape"))&&!Tape.Open())return;
@@ -120,6 +166,9 @@ void FRoundSession::Begin(ARoundController* Owner){
 void FRoundSession::End(){
 #if PLATFORM_MAC && !UE_BUILD_SHIPPING
     Tape.End(Story.leave);
+#endif
+#if !UE_BUILD_SHIPPING
+    DumpCosts();
 #endif
     Pad.Reset();
     if(Started)Save(true);
@@ -197,6 +246,12 @@ void FRoundSession::Update(float Dt){
     if(!Tape.Ready())return;
 #endif
     int32 W=0,H=0;PC->GetViewportSize(W,H);if(W<2||H<2){Pad.Feedback(Story,false);return;}
+#if !UE_BUILD_SHIPPING
+    if(CostLimit)BeginCost(Dt);
+    #define OMR_COST_LAP(Field) do { if(Cost)Cost->Field=Cost->Lap(); } while(false)
+#else
+    #define OMR_COST_LAP(Field) do {} while(false)
+#endif
     Print.viewport(W,H);Width=W;Height=H;
     const bool Focused=!FSlateApplication::IsInitialized()||FSlateApplication::Get().IsActive();
     auto Input=Focused&&!IsCheck?Poll(Dt):siraj::Controls{};
@@ -209,20 +264,41 @@ void FRoundSession::Update(float Dt){
         Active=InFocus;
     }
     auto Prev=Story.page;
+    OMR_COST_LAP(Input);
     Story.advance(IsCheck?2.0*siraj::Game::step:Dt,Input);
+    OMR_COST_LAP(Sim);
     if(!IsCheck)Pad.Feedback(Story,Active&&Focused);
     if(Story.page!=Prev){
         UE_LOG(LogTideway,Display,TEXT("OMR page %d night %d frame %lld"),int(Story.page),Story.day()+1,static_cast<long long>(Frames));
     }
     PC->bShowMouseCursor=!Story.padMode&&Story.page!=siraj::Page::Ring&&Story.page!=siraj::Page::Lesson;
     Quality();
+    OMR_COST_LAP(Settings);
     PrepareFaces();
+    OMR_COST_LAP(CastLoad);
     Story.drawScene(float(W)/H);
+    OMR_COST_LAP(Scene);
     RenderSet();
+    OMR_COST_LAP(Set);
     AnimateFaces();
+    OMR_COST_LAP(Pose);
     Sound();Save();
 #if PLATFORM_MAC && !UE_BUILD_SHIPPING
     if(!Story.leave)Tape.Request();
+#endif
+    OMR_COST_LAP(Aux);
+    #undef OMR_COST_LAP
+#if !UE_BUILD_SHIPPING
+    if(Cost){
+        Cost->Page=int32(Story.page);Cost->Version=Version;Cost->Quality=Story.prefs.quality;
+        Cost->Shot=int32(FScreenshotRequest::IsScreenshotRequested());
+        Cost->Verts=int32(Story.motion.v.size());Cost->Tris=int32(Story.motion.idx.size()/3);
+        for(const auto& Person:Faces){
+            if(Person.Shown){++Cost->Live;Cost->Grooms+=Person.Hair.Num();}
+            else for(const auto* Hair:Person.Hair)
+                if(IsValid(Hair)&&Hair->IsComponentTickEnabled())++Cost->HiddenGroomTicks;
+        }
+    }
 #endif
     ++Frames;
     if(Frames==1||Frames%300==0)UE_LOG(LogTideway,Display,TEXT("OMR frame %lld viewport %dx%d scene %d, %d dynamic triangles"),static_cast<long long>(Frames),W,H,Story.worldVersion,int(Story.motion.idx.size()/3));
@@ -248,7 +324,14 @@ void FRoundSession::Sound(){
 }
 void FRoundSession::Draw(UCanvas* C){
     if(!Started||C->SizeX<2||C->SizeY<2)return;
+#if !UE_BUILD_SHIPPING
+    FCost* Row=Cost&&Cost->EngineFrame==GFrameCounter?Cost:nullptr;
+    if(Row)Row->Last=FPlatformTime::Seconds();
+#endif
     Print.frame(Story,C->SizeX,C->SizeY);
+#if !UE_BUILD_SHIPPING
+    if(Row){Row->Layout+=Row->Lap();++Row->Draws;Row->Groups+=int32(Print.groups.size());}
+#endif
     auto Point=[this](siraj::Point2 P){return FVector2D(Print.left+P.x*Print.scale,Print.top+P.y*Print.scale);};
     auto UV=[](siraj::Point2 P){return FVector2D(P.x,P.y);};
     auto Tint=[](siraj::Ink I){
@@ -270,4 +353,7 @@ void FRoundSession::Draw(UCanvas* C){
         Item.BlendMode=SE_BLEND_Translucent;
         C->DrawItem(Item);
     }
+#if !UE_BUILD_SHIPPING
+    if(Row)Row->Canvas+=Row->Lap();
+#endif
 }

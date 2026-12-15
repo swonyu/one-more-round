@@ -22,7 +22,7 @@ struct Harbor {
     std::vector<Light> lights;
     bool evening=false;
 
-    void build(bool dusk);
+    void build(bool dusk,bool fullTrees=false);
     void animate(Mesh& out,float time,V eye)const;
 
     // World units are metres. All exterior walking positions are on z=0.

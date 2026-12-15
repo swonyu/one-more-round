@@ -60,7 +60,8 @@ def main():
         run(editor, PROJECT, '-run=pythonscript', '-script="'+str(art / 'MakeMaterials.py')+'"',
             '-NoP4', '-NoSplash', '-Unattended', '-NoSound', '-NoLiveCoding', '-RenderOffscreen',
             '-AllowCommandletRendering', '-stdout', '-FullStdOutLogOutput', env=env)
-        for item in ('M_Fighter','M_Tideway','Pores','Faces','Relief','Finish'):
+        for item in ('M_Fighter','M_Tideway','Pores','Faces','Relief','Finish',
+                     'M_HarborMorning','M_HarborSunset','QwantaniMorning','QwantaniSunset'):
             asset = ROOT / 'Content' / 'Materials' / (item+'.uasset')
             if not asset.is_file() or not asset.stat().st_size:
                 raise SystemExit('Material import incomplete. Missing '+item)

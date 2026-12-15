@@ -401,7 +401,8 @@ struct Builder {
     Mesh& m;
     bool dusk;
     Rand rng{5330221};
-    explicit Builder(Harbor& h):harbor(h),m(h.fixed),dusk(h.evening){}
+    bool foliage=false;
+    explicit Builder(Harbor& h,bool fullTrees=false):harbor(h),m(h.fixed),dusk(h.evening),foliage(fullTrees){}
     Face front(Place p)const{
         const auto& mark=landmark(p);
         return {m,mark.door-mark.outward*.9f,mark.outward};
@@ -2372,18 +2373,23 @@ void Builder::pot(V p,float scale,int variety){
     shadow(p+up*.0035f,east*(r*1.679f),north*(r*1.679f),stone,.65f);
 }
 
+#include "Maples.inl"
 void Builder::tree(V p,float scale,int variety){
     // Forking trunks and layered, torn silhouettes. Broad underside masses
     // carry cool colour; the small upper planes catch the afternoon sun.
     Paint bark={0x5c4534,0,.16f,S::Wood};
     Paint canopyColor=variety==0?Paint(0xc56f2d,0,.15f,S::Leaf):
                       variety==1?Paint(0x8b9549,0,.18f,S::Leaf):Paint(0xb04724,0,.17f,S::Leaf);
-    bool close=p.x<0&&p.x>-36&&std::abs(p.y)<7;
+    const bool close=p.x<0&&p.x>-36&&std::abs(p.y)<7;
+    const bool cutLeaves=foliage&&close;
+    Rand crownDice{0x91ae71u+uint32_t((p.x+100.f)*1037.f)};
+    if(cutLeaves)maples::underTree(m,p,variety,crownDice);
     float lift=std::max(.24f,2.652f-2.08f*scale);
     V elbow=p+V{.092f,-.186f,2.08f}*scale+up*lift;
     V crown=p+V{-.184f,.269f,4.269f}*scale+up*lift;
     m.tube(p,elbow,.191f*scale,.142f*scale,bark,8,false);
     m.tube(elbow,crown,.146f*scale,.066f*scale,bark,7,false);
+    if(cutLeaves&&variety==2)maples::stallCanopy(m,elbow,crownDice);
     for(int j=0;j<10;j++){
         V dir=compass(j*2.395f+.281f*variety);
         V start=mix(elbow,crown,j*.081f);
@@ -2397,6 +2403,7 @@ void Builder::tree(V p,float scale,int variety){
             m.tube(bend,branch,.041f*scale,.012f*scale,bark,4,false);
             V root=branch+up*.219f*scale;
             float radius=scale*rng.real(.561f,1.043f);
+            if(cutLeaves)maples::spray(m,branch,dir+side*sign,root,radius,variety,crownDice);
             Paint low=tint(canopyColor,rng.real(.409f,.837f));
             V top=root+up*(radius*.641f);
             V underside=root-up*(radius*.414f);
@@ -2406,13 +2413,16 @@ void Builder::tree(V p,float scale,int variety){
                 float extension=rng.real(.71f,1.061f);
                 V b=k==8?root+east*radius:root+(d*extension+up*rng.real(-.167f,.27f))*radius;
                 Paint color=tint(canopyColor,rng.real(.786f,1.225f));
-                if(close)catchMarket::leafMass(m,root,underside,top,a,b,low,color);
-                else {m.tri(underside,b,a,low);m.tri(top,a,b,color);}
+                if(!cutLeaves) {
+                    if(close)catchMarket::leafMass(m,root,underside,top,a,b,low,color);
+                    else {m.tri(underside,b,a,low);m.tri(top,a,b,color);}
+                }
                 for(int l=0;l<3;l++){
                     V leaf=mix(a,b,rng.real(.023f,.943f))+up*(radius*rng.real(-.122f,.243f));
                     V u=unit(a-b)*(radius*rng.real(.097f,.287f));
                     V v=(d*rng.real(.116f,.401f)+up*rng.real(-.378f,.141f))*radius;
                     auto dye=tint(color,rng.real(.676f,1.199f));
+                    if(cutLeaves)continue;
                     if(close)catchMarket::sprig(m,root,a,b,leaf,u,v,l,dye);
                     else m.tri(leaf-u,leaf+u,leaf+v,dye);
                 }
@@ -3188,12 +3198,12 @@ void breeze(Mesh& m,float time,V eye,bool dusk){
 
 } // namespace quay
 
-void Harbor::build(bool dusk){
+void Harbor::build(bool dusk,bool fullTrees){
     evening=dusk;
     fixed.clear();solids.clear();lights.clear();
-    fixed.reserve(280000);
+    fixed.reserve(fullTrees?340000:280000);
     solids.reserve(681);lights.reserve(24);
-    quay::Builder(*this).build();
+    quay::Builder(*this,fullTrees).build();
     parkFleet(*this);
 }
 

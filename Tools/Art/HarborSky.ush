@@ -1,0 +1,10 @@
+// The horizon stays at optical infinity as the player walks across the port.
+// Keep bright cloud edges, but roll off the solar disc to avoid fireflies.
+float3 ray = normalize(-ViewBack);
+float2 rot = float2(cos(Heading), sin(Heading));
+float3 direction = float3(rot.x*ray.x-rot.y*ray.y, rot.y*ray.x+rot.x*ray.y, ray.z);
+float3 source = TextureCubeSampleLevel(Clouds, CloudsSampler, direction, 0).rgb;
+float3 scene = min(max(source, 0.), 65000.) * Radiance;
+float peak = max(scene.r, max(scene.g, scene.b));
+float limit = 3. + 19. * (1.-exp(-max(peak-3.,0.)/19.));
+return scene * min(1.,limit/max(.001,peak));

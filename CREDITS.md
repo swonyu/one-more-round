@@ -12,6 +12,8 @@ Original fictional character artwork is used for the menu and cast references. T
 
 Selected material maps by [ambientCG](https://ambientcg.com/) are provided under [CC0](https://docs.ambientcg.com/license/). The studio tools remap surface channels into a shared atlas.
 
+The harbor uses the [Qwantani Morning sky](https://polyhaven.com/a/qwantani_morning_puresky) by Jarod Guest and the [Qwantani Sunset sky](https://polyhaven.com/a/qwantani_sunset_puresky) photographed by Greg Zaal and processed by Jarod Guest. Both are [CC0 assets from Poly Haven](https://polyhaven.com/license). Only the skies are used. The district and skyline are fictional.
+
 Barlow and Barlow Condensed by the Barlow Project Authors are distributed under the SIL Open Font License. See [Barlow](Tools/Fonts/barlow-OFL.txt) and [Barlow Condensed](Tools/Fonts/barlowcondensed-OFL.txt).
 
 ## Input

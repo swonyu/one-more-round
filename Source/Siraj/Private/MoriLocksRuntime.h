@@ -15,7 +15,7 @@
 
 // Additional strands only. The original Hair_S_Messy and its cards remain a
 // complete fallback if the accent is unavailable or strands are disabled.
-inline void InstallMoriLocks(FRoundSession& Session,USkeletalMeshComponent* Head)
+inline void InstallMoriLocks(FRoundSession& Session,USkeletalMeshComponent* Head,bool SoftGlints)
 {
     if(!IsHairStrandsBindingEnable()||!IsHairStrandsEnabled(EHairStrandsShaderType::Strands,GMaxRHIShaderPlatform)) return;
     const FString Base=TEXT("/Game/MetaHumans/Daigo/Grooms/Hair_Mori_Locks");
@@ -55,12 +55,18 @@ inline void InstallMoriLocks(FRoundSession& Session,USkeletalMeshComponent* Head
         auto* Dye=UMaterialInstanceDynamic::Create(Slot.Material.Get(),Layer);
         if(!Dye) continue;
         const bool Silver=Slot.SlotName==FName(TEXT("MoriSilver"));
-        Dye->SetScalarParameterValue(TEXT("hairMelanin"),Silver?.715f:.969f);
+        Dye->SetScalarParameterValue(TEXT("hairMelanin"),Silver?(SoftGlints?.81f:.715f):.969f);
         Dye->SetScalarParameterValue(TEXT("hairRedness"),.03f);
-        Dye->SetScalarParameterValue(TEXT("HairRoughness"),Silver?.61f:.548f);
-        Dye->SetScalarParameterValue(TEXT("WhiteAmount"),Silver?.218f:0.f);
+        Dye->SetScalarParameterValue(TEXT("HairRoughness"),Silver?(SoftGlints?.64f:.61f):.548f);
+        Dye->SetScalarParameterValue(TEXT("WhiteAmount"),Silver?(SoftGlints?.075f:.218f):0.f);
         Dye->SetScalarParameterValue(TEXT("MelaninVariationFine"),Silver?.07f:.044f);
         Dye->SetScalarParameterValue(TEXT("MelaninVariationRough"),Silver?.13f:.055f);
+        if(SoftGlints){
+            // Preserve isolated grey strands without a bright band across the temple.
+            Dye->SetScalarParameterValue(TEXT("RoughnessVariation"),.14f);
+            Dye->SetScalarParameterValue(TEXT("Spec0"),.33f);
+            Dye->SetScalarParameterValue(TEXT("Spec1"),.50f);
+        }
         Layer->SetMaterial(I,Dye);
     }
     Session.Faces[0].Hair.Add(Layer);

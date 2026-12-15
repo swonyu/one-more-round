@@ -9,6 +9,8 @@
 #include "GroomAsset.h"
 #include "Math/RotationMatrix.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "MaterialShared.h"
+#include "RHI.h"
 #include "Misc/PackageName.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -30,6 +32,53 @@ FVector Joint(const FReferenceSkeleton& Ref,FName Name){
     for(int32 i=Ref.FindBoneIndex(Name);i>=0;i=Ref.GetParentIndex(i))
         Basis=Basis*Ref.GetRefBonePose()[i];
     return Basis.GetTranslation();
+}
+bool MoriPortrait(){
+    static const bool Enabled=!FParse::Param(FCommandLine::Get(),TEXT("OMRBaseMori"));
+    return Enabled;
+}
+// The editor builds a second material instance with the pore layer enabled.
+// Its shader is cooked ahead of time. Reject a stale instance if the player
+// changes head assemblies or any of the animated expression maps.
+bool MoriSkin(USkeletalMeshComponent* Head,bool Trace){
+    auto* Detail=ReadAsset<UMaterialInstance>(TEXT("/Game/MetaHumans/Daigo/Face/Materials"),
+                                               TEXT("MI_Mori_Portrait_VT"));
+    if(!Detail)return false;
+    for(int32 Slot=0;Slot<Head->GetNumMaterials();++Slot){
+        auto* Face=Cast<UMaterialInstance>(Head->GetMaterial(Slot));
+        if(!Face||Face->GetFName()!=FName(TEXT("MI_Face_Skin_Baked_LOD1_VT")))continue;
+        if(!Face->Parent||Detail->Parent!=Face->Parent||Face->TextureParameterValues.Num()!=10||
+           Detail->TextureParameterValues.Num()!=Face->TextureParameterValues.Num())return false;
+        for(const auto& Map:Face->TextureParameterValues){
+            if(!Map.IsValid()||!Detail->TextureParameterValues.ContainsByPredicate([&](const auto& Entry){
+                return Map.ParameterInfo==Entry.ParameterInfo&&Map.ParameterValue==Entry.ParameterValue;
+            }))return false;
+        }
+        // A child can inherit its entire compiled permutation. In that case
+        // its own FMaterialResource is null even though the parent is ready.
+        const bool Skeletal=Detail->CheckMaterialUsage(MATUSAGE_SkeletalMesh);
+#if WITH_EDITOR
+        if(Trace)Detail->EnsureIsComplete();
+#endif
+        if(Trace){
+            const auto* Local=Detail->GetMaterialResource(GMaxRHIShaderPlatform);
+            UE_LOG(LogTideway,Display,TEXT("OMR face material %s local %d compiled %d skeletal %d shader %d used %d"),
+                *Detail->GetName(),int(Local!=nullptr),int(Detail->IsComplete()),int(Skeletal),
+                int(Local&&Local->HasValidGameThreadShaderMap()),int(Local&&Local->IsUsedWithSkeletalMesh()));
+        }
+        if(!Skeletal||!Detail->IsComplete())return false;
+        Head->SetMaterial(Slot,Detail);
+        if(Trace){
+            float Strength=0.f,Tiling=0.f;
+            Detail->GetScalarParameterValue(FMaterialParameterInfo(TEXT("Micro Skin Normal Strength")),Strength);
+            Detail->GetScalarParameterValue(FMaterialParameterInfo(TEXT("Micro Skin Tiling")),Tiling);
+            UE_LOG(LogTideway,Display,
+                TEXT("OMR Mori skin slot %d material %s maps %d normal %.3f tiling %.1f"),Slot,
+                *Detail->GetName(),Detail->TextureParameterValues.Num(),Strength,Tiling);
+        }
+        return Head->GetMaterial(Slot)==Detail;
+    }
+    return false;
 }
 void Install(FRoundSession& Session,int Id){
     auto& Person=Session.Faces[Id];
@@ -56,6 +105,11 @@ void Install(FRoundSession& Session,int Id){
     Component->SetGenerateOverlapEvents(false);
     Component->SetCanEverAffectNavigation(false);
     Component->SetSkeletalMeshAsset(Model);
+    const bool Mori=Id==0&&MoriPortrait();
+    if(Mori&&!FParse::Param(FCommandLine::Get(),TEXT("OMRBaseSkin"))){
+        const bool Applied=MoriSkin(Component,Session.IsCheck);
+        if(!Applied&&Session.IsCheck)UE_LOG(LogTideway,Display,TEXT("OMR Mori skin kept original bake"));
+    }
     Component->SetDisablePostProcessBlueprint(true);
     Component->SetAnimInstanceClass(URoundPerformance::StaticClass());
     Component->SetCastShadow(true);
@@ -91,12 +145,18 @@ void Install(FRoundSession& Session,int Id){
         Groom->RegisterComponent();
         // Preserve the silhouette of the fine brows in a medium shot.
         const bool HeroBrow=(Id==0||Id==2)&&Style.StartsWith(TEXT("Eyebrows_"));
-        if(HeroBrow&&Groom->GroomGroupsDesc.Num()==1&&Asset->GetHairGroupsRendering().Num()==1){
+        const bool Lip=Mori&&Style==TEXT("Mustache_L_Stubble");
+        const bool Jaw=Mori&&Style==TEXT("Beard_S_Stubble");
+        if((HeroBrow||Lip||Jaw)&&Groom->GroomGroupsDesc.Num()==1&&Asset->GetHairGroupsRendering().Num()==1){
             const auto& Profile=Asset->GetHairGroupsRendering()[0].GeometrySettings;
             const float Width=Profile.HairWidth_Override?Profile.HairWidth:0.f;
-            const float Target=Id==0?.017f:.015f;
+            // Leave cheek stubble lighter than the short moustache.
+            const float Target=Lip?.0235f:Jaw?.0116f:Mori?.023f:Id==0?.017f:.015f;
             if(Width<Target)Groom->SetHairWidth(Target);
-            if(Session.IsCheck)UE_LOG(LogTideway,Display,
+            if((Lip||Jaw)&&Session.IsCheck)UE_LOG(LogTideway,Display,
+                TEXT("OMR Mori %s source %.5f now %.5f forceCards %d"),
+                *Style,Width,Groom->GroomGroupsDesc[0].HairWidth,int(Groom->bUseCards));
+            if(HeroBrow&&Session.IsCheck)UE_LOG(LogTideway,Display,
                 TEXT("OMR brow %s source %.5f override %d now %.5f forceCards %d"),
                 *Style,Width,int(Groom->GroomGroupsDesc[0].HairWidth_Override),
                 Groom->GroomGroupsDesc[0].HairWidth_Override?Groom->GroomGroupsDesc[0].HairWidth:Width,
@@ -125,19 +185,28 @@ void Install(FRoundSession& Session,int Id){
             static constexpr float Silver[]={.011f,0,0,.008f,.055f,.015f,.016f,.013f,.44f};
             bool Scalp=Style.StartsWith(TEXT("Hair_"));
             if(auto* Dye=UMaterialInstanceDynamic::Create(Wanted,Groom)){
-                Dye->SetScalarParameterValue(TEXT("hairMelanin"),Pigment[Id]);
-                Dye->SetScalarParameterValue(TEXT("HairRoughness"),Scalp?.445f:.485f);
+                const bool Accent=Mori&&(Lip||Jaw||HeroBrow||Scalp);
+                const float Melanin=Accent?(Jaw?.93f:.977f):Pigment[Id];
+                const float Roughness=Accent?(Scalp?.535f:.57f):(Scalp?.445f:.485f);
+                const float White=Accent?(Jaw?.038f:Scalp?.006f:0.f):Silver[Id];
+                Dye->SetScalarParameterValue(TEXT("hairMelanin"),Melanin);
+                Dye->SetScalarParameterValue(TEXT("HairRoughness"),Roughness);
                 Dye->SetScalarParameterValue(TEXT("hairRedness"),Id==5?.17f:.055f);
-                Dye->SetScalarParameterValue(TEXT("WhiteAmount"),Silver[Id]);
+                Dye->SetScalarParameterValue(TEXT("WhiteAmount"),White);
                 Dye->SetScalarParameterValue(TEXT("MelaninVariationFine"),.064f);
                 Dye->SetScalarParameterValue(TEXT("MelaninVariationRough"),.083f);
+                if(Accent&&Wanted==Fibers){
+                    Dye->SetScalarParameterValue(TEXT("RoughnessVariation"),.16f);
+                    Dye->SetScalarParameterValue(TEXT("Spec0"),.34f);
+                    Dye->SetScalarParameterValue(TEXT("Spec1"),.52f);
+                }
                 Use=Dye;
             }
             Groom->SetMaterial(Slot,Use);
         }
         Person.Hair.Add(Groom);
     }
-    if(Id==0)InstallMoriLocks(Session,Component);
+    if(Id==0)InstallMoriLocks(Session,Component,Mori);
     Session.Story.faces[Id].external=true;
     InstallRingArms(Session,Id,Name);
     if(Id==0)Session.Story.useLeadFace=true;
@@ -224,6 +293,14 @@ void FRoundSession::AnimateFaces(){
             X.RestCheek=Portrait?(Aya?.008f:.018f):.09f;
             if(Portrait){
                 X.Alert=Aya?0.f:.036f;
+                if(i==0&&MoriPortrait()){
+                    // Slight furrow over the wraps, then raise the inner brow to listen.
+                    // The existing blink and impact masks still close the eyes fully.
+                    X.UpperLid=(Talking?.245f:.20f)*Open;
+                    X.Widen=(Talking?.085f:.065f)*Open;
+                    X.InnerBrow=(Talking?.145f:.085f)*Open;
+                    X.Alert=FMath::Lerp(.036f,Scene==Page::Opening?.10f:.029f,Open);
+                }
                 if(Talking&&Aya)X.LookDown=0.f;
                 if(Talking&&i==0&&(Scene==Page::AfterBell?Story.lastPartner():Story.morningCast())==2)X.LookDown=.068f;
             }

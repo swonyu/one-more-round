@@ -8,6 +8,37 @@ namespace {
 void require(bool pass,const char* why){
     if(!pass){std::fprintf(stderr,"Fleet check failed: %s\n",why);std::exit(1);}
 }
+// The two tree representations use the same physical street. Check both
+// times of day because the wet reflections and shop lights change at dusk.
+void checkCanopy(bool late){
+    Harbor basic,full;
+    basic.build(late,false);
+    full.build(late,true);
+    require(full.solids.size()==basic.solids.size(),"foliage added a collider");
+    for(size_t i=0;i<full.solids.size();++i){
+        const auto& a=basic.solids[i];const auto& b=full.solids[i];
+        require(len2(a.center-b.center)==0&&len2(a.half-b.half)==0,"street geometry shifted");
+    }
+    require(full.lights.size()==basic.lights.size(),"street light count differs by quality");
+    for(size_t i=0;i<full.lights.size();++i){
+        const auto& a=basic.lights[i];const auto& b=full.lights[i];
+        require(len2(a.p-b.p)==0&&a.radius==b.radius&&a.power==b.power&&
+            a.color.r==b.color.r&&a.color.g==b.color.g&&a.color.b==b.color.b,"street lights shifted");
+    }
+    size_t dayLeaves=0;
+    for(const auto& vert: full.fixed.v){
+        if(vert.ink.surface!=Surface::Leaf)continue;
+        require(std::isfinite(len2(vert.p))&&std::abs(len2(vert.n)-1.f)<.04f,"invalid foliage normal");
+        if(vert.p.y>0&&vert.p.y<3.9f&&vert.p.x< -21.f&&vert.p.x> -36.f&&vert.p.z>.048f){
+            require(vert.p.z>2.48f,"overhanging market branch below delivery clearance");
+            ++dayLeaves;
+        }
+    }
+    size_t ordinary=basic.fixed.idx.size()/3,detailed=full.fixed.idx.size()/3;
+    require(dayLeaves>500&&detailed>ordinary&&detailed-ordinary<92000,"unexpected tree detail cost");
+    std::printf("Market at %s, %zu collision boxes, %zu to %zu fixed triangles, %zu leaf vertices above road.\n",
+        late?"dusk":"opening",basic.solids.size(),ordinary,detailed,dayLeaves);
+}
 void pressKey(Game& g,uint32_t key){
     Controls c;c.pressed=key;c.held=key;
     g.tick(c);
@@ -72,6 +103,7 @@ void visitStall(Game& g){
 }
 }
 int main(){
+    checkCanopy(false);checkCanopy(true);
     Game g;
     g.startCareer();g.enterGym(true);pressKey(g,TabNext);
     require(g.page==Page::District&&g.outside,"street from Tideway");

@@ -1949,13 +1949,77 @@ void winding(Mesh& m,const Person& who,const Frame& wrist,float side,float shape
     }
 }
 
+#include "DaigoRim.inl"
+
+// Transfer the native opening into the garment frame. The native twists
+// are attached at one third and two thirds of the bind length.
+struct ShoulderRim {
+    struct Sample { V p,n,contact; float clearance=0; };
+    Sample edge[40];
+    V centre;
+
+    void pose(const Chain& arm,int i,V upper,V forward,V axis,V front,float roll,float mass) {
+        const float side=float(2*i-1);
+        const float length=i==0?.276021f:.270012f;
+        const V stretch=arm.b-arm.a-axis*(mass*length);
+        auto turn=[&](float angle,V shift) {
+            const V y=front*std::cos(angle)+cross(axis,front)*std::sin(angle);
+            return Frame{arm.a+shift,cross(y,axis)*side,y,axis};
+        };
+        const V chestY=unit(forward-upper*dot(forward,upper));
+        const Frame chest{arm.a,cross(chestY,upper)*side,chestY,upper};
+        const Frame base=turn(roll,{});
+        const Frame a=turn(roll*(.22f+.78f*.33f),stretch*.33f);
+        const Frame b=turn(roll*(.22f+.78f*.67f),stretch*.67f);
+        const V from=base.dir({-.034267f,.595897f,.802330f});
+        const V to=unit(arm.c-arm.b);
+        const V spin=cross(from,to);
+        auto swing=[&](V v) {
+            return v+cross(spin,v)+cross(spin,cross(spin,v))/std::max(.00001f,1+dot(from,to));
+        };
+        const float scale=mix(1.f,mass,.48f);
+        const Frame fore{arm.b-swing(axis)*(length*scale),swing(base.x),swing(base.y),swing(axis)};
+        centre={};
+        for(int j=0;j<40;++j) {
+            const auto& s=daigoRim[i][j];
+            const V p=V{float(s.x),float(s.y),float(s.z)}*.0001f;
+            const float c=s.chest*.0001f,u=s.upper*.0001f,t=s.twist01*.0001f,f=s.fore*.0001f;
+            const float other=1-c-u-t-f;
+            edge[j].p=chest.point(p*mass)*c+base.point(p*mass)*u+a.point(p*mass)*t+
+                      b.point(p*mass)*other+fore.point(p*scale)*f;
+            auto normal=[&](V n) {
+                return unit(chest.dir(n)*c+base.dir(n)*u+a.dir(n)*t+b.dir(n)*other+fore.dir(n)*f);
+            };
+            edge[j].n=normal({float(s.nx),float(s.ny),float(s.nz)});
+            edge[j].contact=normal({float(s.mx),float(s.my),float(s.mz)});
+            centre+=edge[j].p*(1.f/40);
+        }
+    }
+
+    Sample at(V direction,V axis) const {
+        const V plane=cross(axis,direction);
+        const Sample* before=&edge[39];
+        float lo=dot(before->p-centre,plane);
+        for(const auto& after:edge) {
+            const float hi=dot(after.p-centre,plane);
+            if((lo<0)!=(hi<0) && dot(after.p-centre,direction)>0) {
+                const float f=lo/(lo-hi);
+                return {mix(before->p,after.p,f),unit(mix(before->n,after.n,f)),
+                        unit(mix(before->contact,after.contact,f))};
+            }
+            before=&after;
+            lo=hi;
+        }
+        return {centre+direction*.075f,direction,direction};
+    }
+};
 // The assembled body begins below the shoulder. Follow the same upper-arm
 // roll as the native twists, then ease the fabric over the deltoid into
 // the exact front and back armhole vertices. All dimensions are metres.
 void nativeShoulder(Mesh& m,const Person& who,const Rig& rig,int i,
                     const ArmOpening& opening,const ArmCurve& curve) {
-    // The coach and his first pupil wear matching cutaway training tops.
-    const bool sleeve=who.id!=0&&who.id!=1;
+    // Daigo wears a cutaway top. Ren keeps the teal sleeves.
+    const bool sleeve=who.id!=0;
     const Chain& arm=rig.arms[i];
     const Frame& socket=opening.socket;
     const float side=opening.side;
@@ -1981,28 +2045,46 @@ void nativeShoulder(Mesh& m,const Person& who,const Rig& rig,int i,
     const size_t first=m.v.size();
     // The missing upper end spans 46 to 51 percent of the bind length.
     // The inside of the hem turns back into the arm, sealing oblique views.
-    const float cuff=sleeve?.626f:.69f;
+    const float cuff=sleeve?.626f:.615f;
     const float start=.395f;
-    auto section=[&](float fraction,V direction,float ease) {
+    ShoulderRim::Sample rim[24];
+    if(!sleeve) {
+        ShoulderRim native;
+        native.pose(arm,i,upper,forward,axis,front,roll,mass);
+        for(int j=0;j<radial;++j) {
+            const float angle=tau*float(j)/radial;
+            const V ray=curve.lateral*std::sin(angle)+forwardArm*std::cos(angle);
+            rim[j]=native.at(ray,axis);
+        }
+        // Circumscribe the measured opening with the current garment
+        // polygon. Only the columns at a tight bend need extra clearance.
+        for(int j=0;j<radial;++j) {
+            auto& a=rim[j];
+            auto& b=rim[(j+1)%radial];
+            const V tangent=unit(cross(b.p-a.p,axis));
+            const V normal=dot(a.p-native.centre,tangent)>0?tangent:-tangent;
+            float reach=0;
+            for(const auto& sample:native.edge) reach=std::max(reach,dot(sample.p-a.p,normal));
+            auto extend=[&](ShoulderRim::Sample& sample) {
+                const V r=sample.p-native.centre;
+                const V ray=unit(r-axis*dot(axis,r));
+                sample.clearance=std::max(sample.clearance,reach/std::max(.45f,dot(normal,ray)));
+            };
+            extend(a);
+            extend(b);
+        }
+    }
+    auto section=[&](float fraction,V direction,float ease,int column) {
+        if(!sleeve) {
+            const auto& skin=rim[column];
+            const float axial=curve.upperLength*fraction-dot(skin.p-arm.a,axis);
+            const float slope=dot(skin.n,axis)/std::max(.56f,dot(skin.n,direction));
+            const float margin=.0008f+.0016f*ramp(axial,.001f,.010f);
+            return skin.p+axis*axial+direction*(skin.clearance+(margin+ease)*mass-slope*axial);
+        }
         const float spin=roll*(.22f+.78f*fraction);
         const V y=front*std::cos(spin)+cross(axis,front)*std::sin(spin);
         const V x=cross(y,axis)*side;
-        if(!sleeve) {
-            // The measured upper cut is oblique. Its centre moves inward,
-            // and the triceps extends behind the shallower outer deltoid.
-            const float h=fraction-.5f, s=dot(direction,x), c=dot(direction,y);
-            const float c2=c*c-s*s,s2=2*s*c;
-            const float c3=c*c2-s*s2,s3=s*c2+c*s2;
-            const float profile=.07335f-.0037f*c+.0024f*s+.00425f*c2-.00415f*s2+
-                                .00245f*c3+.00145f*s3+.0005f*(c2*c2-s2*s2)+.0016f*c2*s2;
-            const float taper=h*(.031f+.006f*c-.003f*s);
-            const V offset=x*(.026f-.024f*h)-y*(.0075f-.0015f*h);
-            const float frontPad=.0054f*sq(clamp(c));
-            const float margin=(.0041f+frontPad+.112f*(1/std::cos(pi/radial)-1))*
-                               (1-ramp(fraction,.51f,.63f));
-            return arm.a+axis*(curve.upperLength*fraction)+
-                   (offset+direction*(profile-taper+margin+ease))*mass;
-        }
         const float atCuff=ramp(fraction,.46f,.63f);
         const float rx=.080f-.004f*atCuff,ry=.089f-.004f*atCuff;
         const float angular=.082f*(1/std::cos(pi/radial)-1);
@@ -2014,6 +2096,7 @@ void nativeShoulder(Mesh& m,const Person& who,const Rig& rig,int i,
     };
     panel(m,Frame{},radial,rows,true,{.505f,.244f},[&](float u,float v) {
         const int row=int(v*rows+.5f);
+        const int column=int(u*radial+.5f)%radial;
         const float sn=std::sin(tau*u),cs=std::cos(tau*u);
         const float high=sn*side,top=.5f+.5f*high;
         const V direction=curve.lateral*sn+forwardArm*cs;
@@ -2024,18 +2107,18 @@ void nativeShoulder(Mesh& m,const Person& who,const Rig& rig,int i,
                 constexpr float shade[]={.39f,.47f,.74f,1.09f,.99f,.68f,.91f,.95f};
                 const float station=mix(cuff,start,stations[row]);
                 const float crease=.0011f*std::sin(5*tau*u+3*v)*std::sin(pi*stations[row]);
-                return Point{section(station,direction,lip[row]+crease),tone(who.top,shade[row])};
+                return Point{section(station,direction,lip[row]+crease,column),tone(who.top,shade[row])};
             }
             // Cross the skin over several rows, away from the open cut.
             const float station=mix(cuff,start,float(row)/bandRows);
-            const float sink=.014f*ramp(station,.555f,cuff);
+            const float sink=.018f*ramp(station,.550f,cuff);
             Paint skin=tone(who.skin,.789f-.042f*clamp(-high));
             skin.gloss=-.594f;
-            return Point{section(station,direction,-sink),skin};
+            return Point{section(station,direction,-sink,column),skin};
         }
         const float t=float(row-bandRows)/capRows;
         const float belly=std::sin(pi*t);
-        const V base=section(start,direction,0);
+        const V base=section(start,direction,0,column);
         const V edge=opening.point(cs,high);
         const V span=edge-base;
         const float pull=.55f*clamp(dot(span,curve.humerus)*.57f,.008f,.10f)+.45f*(.012f+.089f*top);
@@ -2058,12 +2141,15 @@ void nativeShoulder(Mesh& m,const Person& who,const Rig& rig,int i,
         skin.gloss=-.594f+.065f*belly*head;
         return Point{p,skin};
     });
-    // The sunken edge is hidden. Light the visible blend as a continuation
-    // of the biceps instead of shading the slope into the underlying mesh.
-    if(!sleeve) for(int row=0;row<=5;++row) for(int column=0;column<=radial;++column) {
-        auto& normal=m.v[first+size_t(row*(radial+1)+column)].n;
-        const V radialNormal=unit(normal-axis*dot(normal,axis));
-        normal=unit(radialNormal+axis*.112f);
+    // Use the skinned native normals across the overlap, then fade into
+    // the procedural deltoid. The hidden return never catches a highlight.
+    if(!sleeve) for(int row=0;row<=bandRows;++row) for(int column=0;column<=radial;++column) {
+        auto& vertex=m.v[first+size_t(row*(radial+1)+column)];
+        const auto& skin=rim[(column+radial/2)%radial];
+        const float blend=ramp(float(row),5.f,float(bandRows));
+        const V target=mix(skin.contact,skin.n,ramp(float(row),2.f,4.f));
+        vertex.n=unit(mix(target,vertex.n,blend));
+        vertex.ink.color=vertex.ink.color*mix(Color{1.01f,.98f,.935f},Color{1,1,1},blend);
     }
 }
 

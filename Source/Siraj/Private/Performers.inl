@@ -4,7 +4,7 @@
     {TEXT("Aya"),TEXT("Eyebrows_M_SlightArch"),TEXT("Eyelashes_L_SlightCurl"),TEXT("Hair_S_Updo")},
     {TEXT("Sota"),TEXT("Eyebrows_M_Natural"),TEXT("Eyelashes_S_Sparse"),TEXT("Hair_M_SideSweptFringe")},
     {TEXT("Isao"),TEXT("Beard_S_Stubble"),TEXT("Eyebrows_M_FlatThick"),TEXT("Eyelashes_S_Sparse"),TEXT("Hair_S_BuzzCut"),TEXT("Mustache_L_Stubble")},
-    {TEXT("Shun")},
+    {TEXT("Shun"),TEXT("Eyebrows_M_Fine"),TEXT("Eyelashes_S_Sparse"),TEXT("Hair_M_Layered")},
     {TEXT("Toru")},
     {TEXT("Luis")},
     {TEXT("Goro")},

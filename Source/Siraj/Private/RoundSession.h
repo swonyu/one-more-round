@@ -14,6 +14,7 @@ class ARoundController;
 class ACameraActor;
 class UProceduralMeshComponent;
 class ULightComponent;
+class USkyLightComponent;
 class UAudioComponent;
 class UCanvas;
 class UExponentialHeightFogComponent;
@@ -49,6 +50,7 @@ struct FRoundSession
     UProceduralMeshComponent* People=nullptr;
     UExponentialHeightFogComponent* Haze=nullptr;
     TArray<ULightComponent*> Lamps;
+    USkyLightComponent* BayLight=nullptr;
     TStrongObjectPtr<UTexture2D> Pages[3];
     TStrongObjectPtr<UMaterialInterface> Ground;
     TStrongObjectPtr<UMaterialInterface> Dermis;
@@ -63,6 +65,24 @@ struct FRoundSession
     uint32 LastAxis=0;
     bool Active=true,Visible=false,Started=false,IsCheck=false,FirstSound=true;
     int64 Frames=0;
+#if !UE_BUILD_SHIPPING
+    // Opt in with -OMRFrameCost. No logging or allocations in the sampled loop.
+    struct FCost {
+        uint64 EngineFrame=0;
+        double Start=0,Last=0,Wall=-1,Delta=0,Input=0,Sim=0,Settings=0,CastLoad=0,Scene=0,Set=0,Transfer=0,Pose=0,Aux=0;
+        double Layout=0,Canvas=0,GT=-1,GTWait=-1,RT=-1,RTWait=-1,RHI=-1,GPU=-1;
+        int32 Page=0,Version=0,Quality=0,Shot=0,Verts=0,Tris=0,Live=0,Grooms=0,HiddenGroomTicks=0,Draws=0,Groups=0;
+        double Lap(){
+            const double Now=FPlatformTime::Seconds(),Ms=1000.*(Now-Last);
+            Last=Now;return Ms;
+        }
+    };
+    TArray<FCost> Costs;
+    FCost* Cost=nullptr;
+    int32 CostLimit=0;
+    void BeginCost(float Dt);
+    void DumpCosts()const;
+#endif
     double StartTime=0;
     FString Scenario;
     int QAFrame=0,QAState=0,QAWait=0;

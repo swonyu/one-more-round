@@ -6,6 +6,9 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Engine/TextureCube.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -142,6 +145,9 @@ void FRoundSession::SpawnSet(){
 void FRoundSession::Lights(){
     for(auto* L:Lamps)if(IsValid(L))L->DestroyComponent();
     Lamps.Reset();
+    if(IsValid(BayLight))BayLight->DestroyComponent();
+    BayLight=nullptr;
+    Horizon->SetMaterial(0,Ground.Get());
     if(!Story.worldLive)return;
     using namespace siraj;
     bool Gym=Story.hall.venue==Venue::Gym;
@@ -171,11 +177,45 @@ void FRoundSession::Lights(){
     };
     if(Story.outside){
         const bool Evening=Story.street.late;
+        // Keep sun, sky and its specular reflections together. The horizon
+        // mesh is only a carrier, so its image has no positional parallax.
+        auto* Cube=LoadObject<UTextureCube>(nullptr,Evening?
+            TEXT("/Game/Materials/QwantaniSunset.QwantaniSunset"):
+            TEXT("/Game/Materials/QwantaniMorning.QwantaniMorning"));
+        auto* Sky=LoadObject<UMaterialInterface>(nullptr,Evening?
+            TEXT("/Game/Materials/M_HarborSunset.M_HarborSunset"):
+            TEXT("/Game/Materials/M_HarborMorning.M_HarborMorning"));
+        bool bEnvironment=false;
+        if(Cube&&Sky){
+            auto* Dynamic=UMaterialInstanceDynamic::Create(Sky,Horizon);
+            if(Dynamic){
+                float Yaw=Evening?57.f:74.f;
+                if(IsCheck)FParse::Value(FCommandLine::Get(),TEXT("OMRBayYaw="),Yaw);
+                Dynamic->SetScalarParameterValue(TEXT("Heading"),FMath::DegreesToRadians(Yaw));
+                Horizon->SetMaterial(0,Dynamic);
+                if(Story.prefs.quality>0){
+                    BayLight=NewObject<USkyLightComponent>(Set);
+                    BayLight->SetMobility(EComponentMobility::Movable);
+                    BayLight->SetupAttachment(Set->GetRootComponent());
+                    Set->AddInstanceComponent(BayLight);
+                    BayLight->SourceType=SLS_SpecifiedCubemap;
+                    BayLight->SetCubemap(Cube);
+                    BayLight->SetSourceCubemapAngle(FMath::Fmod(720.f-Yaw,360.f));
+                    BayLight->SetLowerHemisphereColor(FLinearColor(.062f,.052f,.045f));
+                    BayLight->SetIntensity(Evening?.38f:1.14f);
+                    BayLight->SetCastShadows(false);
+                    BayLight->RegisterComponent();
+                    bEnvironment=true;
+                }
+                if(IsCheck)UE_LOG(LogTideway,Display,TEXT("OMR harbor sky %s yaw %.3f reflections %d"),
+                    *Cube->GetName(),Yaw,int(bEnvironment));
+            }
+        }
         if(Evening)Key({-.62f,.41f,.27f},rgb(0xff9964),4.35f,true,2.2f);
         else Key({-.81f,.23f,.59f},rgb(0xffd199),10.3f,true,1.48f);
-        Key({.53f,-.21f,.85f},rgb(0xb5d6fe),Evening?1.25f:3.9f,false,9.f);
-        Key({-.41f,.47f,-.49f},rgb(0xf9c6a9),Evening?.48f:1.41f,false,9.f);
-        Key({-.2f,.7f,.44f},rgb(0xc7dbf4),Evening?.9f:2.35f,false,11.f);
+        Key({.53f,-.21f,.85f},rgb(0xb5d6fe),(Evening?1.25f:3.9f)*(bEnvironment?.44f:1.f),false,9.f);
+        Key({-.41f,.47f,-.49f},rgb(0xf9c6a9),(Evening?.48f:1.41f)*(bEnvironment?.65f:1.f),false,9.f);
+        Key({-.2f,.7f,.44f},rgb(0xc7dbf4),(Evening?.9f:2.35f)*(bEnvironment?.39f:1.f),false,11.f);
         for(const auto& Lamp:Story.hall.lights)
             Bulb(Lamp.p,Lamp.color,Lamp.radius,Lamp.power*(Evening?26.f:9.f),false,14.f);
         Haze->SetFogDensity(Evening?.026f:.024f);
@@ -267,7 +307,13 @@ void FRoundSession::RenderSet(){
         UE_LOG(LogTideway,Display,TEXT("OMR world %d venue %d fixed %d triangles lamps %d"),Version,int(Story.hall.venue),int(Story.hall.fixed.idx.size()/3),Lamps.Num());
     }
     if(!Story.worldLive)return;
+#if !UE_BUILD_SHIPPING
+    const double TransferStart=Cost?FPlatformTime::Seconds():0.;
+#endif
     Transfer(People,Story.motion,Strip);
+#if !UE_BUILD_SHIPPING
+    if(Cost)Cost->Transfer=1000.*(FPlatformTime::Seconds()-TransferStart);
+#endif
     auto& V0=Story.camera;
     auto* Cam=Lens->GetCameraComponent();
     Lens->SetActorLocationAndRotation(Point(V0.eye),Axes(V0.target-V0.eye).Rotation());
