@@ -3,11 +3,40 @@ import argparse
 import json
 import os
 import platform
+import shutil
 import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / 'OneMoreRound.uproject'
+SURFACES = ('M_Fighter', 'M_Tideway', 'Pores', 'Faces', 'Relief', 'Finish',
+            'M_HarborMorning', 'M_HarborSunset', 'QwantaniMorning', 'QwantaniSunset')
+DATA = ('Daigo.png', 'Team.png', 'Motion.bin', 'Press.bin', 'Type.png', 'Trophy.bin')
+NOTICES = ('Tools/Fonts/barlow-OFL.txt', 'Tools/Fonts/barlowcondensed-OFL.txt',
+           'Platforms/Windows/ThirdParty/SDL3/LICENSE.txt',
+           'Platforms/Windows/ThirdParty/SDL3/SOURCE.md', 'CREDITS.md')
+
+
+def check_player_assets(project=ROOT):
+    # MetaHuman assemblies are optional. Without these surfaces the game
+    # cannot create the first frame, even when a cook itself succeeds.
+    expected = [project / 'Content' / 'Materials' / (name + '.uasset') for name in SURFACES]
+    expected.extend(project / 'Content' / 'Runtime' / name for name in DATA)
+    expected.extend(project / name for name in NOTICES)
+    missing = [str(file.relative_to(project)) for file in expected
+               if not file.is_file() or file.stat().st_size == 0]
+    if missing:
+        raise SystemExit('Missing or empty game files\n' + '\n'.join(missing) +
+                         '\nRestore tracked files and run python3 Tools/Build/unreal.py setup first.')
+
+
+def include_notices(output, project=ROOT):
+    folder = output / 'Notices'
+    for name in NOTICES:
+        # Keep the relative links in the credits valid outside the source tree.
+        destination = folder / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(project / name, destination)
 
 
 def resolve_engine(engine, target):
@@ -60,15 +89,13 @@ def main():
         run(editor, PROJECT, '-run=pythonscript', '-script="'+str(art / 'MakeMaterials.py')+'"',
             '-NoP4', '-NoSplash', '-Unattended', '-NoSound', '-NoLiveCoding', '-RenderOffscreen',
             '-AllowCommandletRendering', '-stdout', '-FullStdOutLogOutput', env=env)
-        for item in ('M_Fighter','M_Tideway','Pores','Faces','Relief','Finish',
-                     'M_HarborMorning','M_HarborSunset','QwantaniMorning','QwantaniSunset'):
-            asset = ROOT / 'Content' / 'Materials' / (item+'.uasset')
-            if not asset.is_file() or not asset.stat().st_size:
-                raise SystemExit('Material import incomplete. Missing '+item)
+        check_player_assets()
     if args.step == 'play':
+        check_player_assets()
         player = editor if mac else editor.with_name('UnrealEditor.exe')
         run(player, PROJECT, '-game', '-NoSplash', '-NoLiveCoding', '-windowed', '-ResX=1600','-ResY=900')
     if args.step == 'package':
+        check_player_assets()
         output = args.output.resolve()
         if output.exists() and (not output.is_dir() or any(output.iterdir())):
             cli.error('Choose an empty output directory.')
@@ -90,6 +117,7 @@ def main():
             '-archivedirectory='+str(output),'-unattended','-utf8output',
             '-UbtArgs=-MaxParallelActions='+str(args.jobs), '-NoDebugInfo',
             '-AdditionalCookerOptions='+cooker, *local)
+        include_notices(output)
 
 
 if __name__ == '__main__':

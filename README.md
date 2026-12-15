@@ -35,6 +35,8 @@ On Windows, use the Python launcher in place of python3 if needed. Setup builds 
 
 Local MetaHuman assemblies, third-party engine files, shader caches, packaged builds and saves are excluded from version control. Characters use the shared mesh path when their separately assembled face assets are absent. A fresh checkout will therefore look different from a workstation with local MetaHuman assets installed.
 
+For a workstation with compatible local assemblies, setup also prepares Daigo's portrait and training materials. The additional forearm meshes and his loose hair strands come from the project commandlets `RoundArmBake` and `RoundHairBake`. Use `-Preview` on an assembled copy before a bake and `-Verify` to reopen the generated assets afterward. The arm command takes the names of installed actors, for example `-Actors=Daigo+Ren`. The commandlets require matching meshes, UVs and groom bindings. They do not download or rig people. Run them only against the matching local assets.
+
 For a local Shipping build, run the package command on each target OS after setup. On Apple silicon this requests an arm64 build for local testing without automatic provisioning. Supply a new empty directory with the output option if a prior build already exists. Signing, hardware testing, distribution and Steam submission are separate steps. The Direct3D 11 Windows companion has its own [build and input notes](Platforms/Windows/README.md).
 
 ## Offline checks

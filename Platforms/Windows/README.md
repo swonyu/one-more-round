@@ -64,6 +64,8 @@ The default destination is `Platforms/Windows/Release`. Pass a directory as the 
 
 ## Local checks
 
+From the source tree, run `python Platforms/Windows/Tests/season.py` with x64 MinGW installed. This plays six nights per ending through the Windows input code and the save journal. It checks all four endings on keyboard, then all four on simulated PlayStation controls. Each campaign has a temporary folder. The check reads each new save back from disk, confirms the final record and checks the trigger requests in memory.
+
 Run this PowerShell command in the extracted game folder for an offline input, SDL deployment and save check.
 
 ```powershell
