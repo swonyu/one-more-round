@@ -1369,6 +1369,14 @@ Rig animate(const Person& who,const Pose& p) {
     const float introduction=p.move==Move::Intro ? ramp(t,.01f,.193f)*ramp(t,.982f,.688f) : 0;
     const float wrapGrip=bindingPose(who,p);
     const float liftWrap=wrapGrip>0 ? ramp(t,.397f,.718f) : 0;
+    // One continuous, planted movement from bracing the wrist to the
+    // last tuck. Only the tape scene uses this action. The arena entrance
+    // and the captured guard share neither its support leg nor its timing.
+    const bool dressing=who.id==0 && p.move==Move::Intro && !p.fighting && !p.captured;
+    const float strap=dressing ? ramp(t,.193f,.26f)*ramp(t,.796f,.725f) : 0;
+    const float drawTape=strap*accent(t,.272f,.451f,.593f);
+    const float seatTape=strap*accent(t,.472f,.638f,.723f);
+    const float settleTape=strap*ramp(t,.646f,.719f);
     const float taunt=p.move==Move::Taunt ? accent(t,0,.379f,1) : 0;
     const float gait=walking ? (p.move==Move::Run ? 1 : .63f) : 0;
     const float beat=walking ? std::cos(t*tau-.126f) : 0;
@@ -1411,7 +1419,20 @@ Rig animate(const Person& who,const Pose& p) {
         pitch=mix(pitch,1.556f,collapse);
         tilt=mix(tilt,-.046f,collapse);
     }
+    if (strap>0) {
+        // Let the hip move back as the chest comes over the work. The
+        // pulling side takes weight before the hand accelerates. His feet
+        // stay planted while the other hip receives the weight again.
+        const float loadRight=accent(t,.262f,.392f,.558f);
+        height+=strap*(-.019f+.0021f*breathing)+.008f*drawTape-.006f*seatTape+.011f*settleTape;
+        forward+=strap*(-.036f+.004f*breathing)+.005f*drawTape-.013f*seatTape+.01f*settleTape;
+        drift=mix(drift,-.014f+.013f*breathing+.043f*loadRight-.028f*seatTape-.011f*settleTape,strap);
+        turnBody+=.052f*strap+.112f*drawTape-.110f*seatTape+.036f*settleTape;
+        pitch+=strap*(-.107f+.0095f*breathing)-.007f*drawTape-.059f*seatTape+.091f*settleTape;
+        tilt+=-.014f*strap+.006f*drawTape+.035f*seatTape+.012f*settleTape;
+    }
     float hipTurn=turnBody*.497f-.318f*kick+.159f*beat*gait;
+    hipTurn=mix(hipTurn,-.091f+.058f*drawTape-.031f*seatTape,strap);
     rig.pelvis=Frame{{drift,forward,height}}.rotated(0,pitch*(.24f+.54f*collapse),tilt*.46f).rotated(hipTurn);
     rig.trunk=Frame{rig.pelvis.at(0,0,.101f)}.rotated(0,pitch,tilt).rotated(turnBody);
     rig.twist=wrap(turnBody-hipTurn);
@@ -1422,13 +1443,32 @@ Rig animate(const Person& who,const Pose& p) {
         // The title gesture is about the last pull on the tape. In the
         // tunnel the same gesture has a different eyeline, towards the ring.
         const float watch=who.id==0&&!combat ? ramp(t,.716f,.56f) : 0.f;
-        const float dip=combat?-.123f-.046f*pull:-.261f-.105f*pull-.165f*watch;
+        const float dip=combat?-.123f-.046f*pull:
+            who.id==0?-.167f-.076f*pull-.116f*watch:-.261f-.105f*pull;
         chin=mix(chin,dip,introduction);
-        look=mix(look,combat?.079f:-.042f+.097f*pull,introduction*.731f);
+        look=mix(look,combat?.079f:who.id==0?.052f+.045f*pull:-.042f+.097f*pull,introduction*.731f);
     }
     rig.head=rig.trunk.shifted(0,.028f,.604f+.004f*breathing).rotated(
              -.882f*turnBody+look+.389f*collapse,
              chin-.71f*pitch*(1-collapse)+.166f*stagger,-.519f*tilt-.098f*flinch);
+    if (strap>0) {
+        // The neck grows from the upper spine. Keep space between the
+        // lower jaw and the collar, following the tape with the eyes
+        // while the head trails the motion by part of a beat.
+        float follow=accent(t,.316f,.487f,.603f);
+        float lookAway=ramp(t,.671f,.722f);
+        float nod=accent(t,.529f,.65f,.709f);
+        float dip=-.416f+.032f*follow-.06f*nod+.297f*lookAway;
+        float bearing=-.032f+.081f*follow+.012f*nod-.066f*lookAway;
+        // Rotate around the upper neck, not the eyes. This point follows
+        // the weight transfer while the hands draw and release the tape.
+        Frame watch=rig.trunk.rotated(bearing-.80f*turnBody,
+            dip-.64f*pitch,-.56f*tilt-.031f+.055f*nod);
+        V pivot=rig.trunk.at(.003f*follow,.028f+.006f*nod-.015f*lookAway,
+                            .487f+.003f*breathing-.002f*nod+.003f*lookAway);
+        watch.o=pivot+watch.dir({0,.02924f,.11779f});
+        rig.head=interpolate(rig.head,watch,strap);
+    }
     rig.stretch=.52f;
     rig.chest=rig.trunk.at(0,0,.251f);
     rig.neck=rig.trunk.at(0,0,.419f);
@@ -1439,6 +1479,10 @@ Rig animate(const Person& who,const Pose& p) {
         float width=(.111f+.066f*ready)*who.shape.shoulder;
         V shoe={s*width,s*(.059f-.307f*ready),.082f};
         float footYaw=s*(left ? .127f : .118f+.54f*ready),sole=0;
+        if (strap>0) {
+            shoe=mix(shoe,V{s*.156f*who.shape.shoulder,s*.109f,.082f},strap);
+            footYaw=mix(footYaw,left?-.286f:.10f,strap);
+        }
         if (walking) {
             float phase=t+float(i)*.5f;
             phase-=std::floor(phase);
@@ -1477,6 +1521,14 @@ Rig animate(const Person& who,const Pose& p) {
         rig.legs[i]=leg;
 
         V shoulder=rig.trunk.at(s*.202f*who.shape.shoulder,.012f,.39f+.005f*breathing);
+        if (strap>0) {
+            // Slide the shoulder blades around the rib cage. Drawing the
+            // binding retracts the far shoulder and drops the near elbow.
+            V clavicle=left?
+                V{.005f,.024f+.017f*drawTape-.013f*seatTape,-.025f-.010f*drawTape+.012f*seatTape}:
+                V{-.008f,.028f-.015f*drawTape+.015f*seatTape,-.01f+.012f*drawTape-.011f*seatTape};
+            shoulder+=rig.trunk.dir(clavicle)*strap;
+        }
         V neutral=shoulder+rig.trunk.dir({s*.073f,.063f+.032f*s,-.557f});
         if (walking) {
             float swing=beat*s;
@@ -1553,6 +1605,15 @@ Rig animate(const Person& who,const Pose& p) {
                 V at=left ? V{.005f+.014f*(pull-liftWrap),.36f+.013f*pull,.18f-.008f*pull+.079f*liftWrap}
                           : V{.017f-.012f*pull,.295f+.003f*pull,.325f+.027f*pull+.052f*liftWrap};
                 V wrapPole=left ? V{-.87f,-.152f,-.868f} : V{1.21f,-.341f,-.917f};
+                // The hand drawing the cloth travels up and away. Both
+                // wrists come towards one another at the end of the pull.
+                V carried={-.012f+.031f*drawTape+.008f*seatTape,
+                            .029f+.011f*drawTape+.004f*seatTape,
+                            .005f+.008f*drawTape-.042f*seatTape-.042f*settleTape};
+                at+=carried;
+                if (!left) at+=V{.021f*drawTape+.019f*seatTape,-.020f,.016f+.020f*drawTape+.025f*seatTape};
+                wrapPole=left ? V{-.82f+.075f*drawTape,-.149f-.052f*seatTape,-.912f}
+                              : V{1.105f+.165f*drawTape,-.345f+.08f*seatTape,-.984f};
                 hand=mix(hand,rig.trunk.point(at),wrapGrip);
                 elbow=mix(elbow,rig.trunk.dir(wrapPole),wrapGrip);
             }
@@ -1595,7 +1656,7 @@ Rig animate(const Person& who,const Pose& p) {
             V aim=left ? V{.541f,.827f,-.136f+.192f*liftWrap}
                        : V{-.643f,.672f,.402f+.084f*liftWrap};
             V facing=left ? V{.58f,-.811f,-.385f} : V{-.727f,-.26f,-.644f};
-            V axisHeld=mix(fore,unit(rig.trunk.dir(aim)),.934f);
+            V axisHeld=mix(fore,unit(rig.trunk.dir(aim)),left?.765f:.545f);
             Frame held=axial(arm.c,axisHeld,rig.trunk.dir(facing));
             rig.hands[i]=interpolate(rig.hands[i],held,wrapGrip);
         }
@@ -2880,8 +2941,8 @@ void singlet(Mesh& m,const Person& who,const Rig& rig) {
                            +.765f*bump2(w-.94f,h-.572f,.172f,.196f)
                            +.473f*back*bump2(s-.026f,h-.527f,.114f,.236f);
                 float wear=1.009f+.053f*nap+.071f*hi-.234f*damp+24.6f*crease;
-                paint=tone(Paint{0x263039,0,.117f,Surface::Fabric},clamp(wear,.493f,1.577f));
-                paint.gloss+=.121f*damp+.023f*hi;
+                paint=tone(Paint{0x1d262c,0,.022f,Surface::Fabric},clamp(wear,.493f,1.577f));
+                paint.gloss+=.051f*damp+.013f*hi;
             } else {
                 // A darker sweat patch sits below the collar and spreads down
                 // the spine. A faded, irregular dye is brighter on raised folds.
@@ -3124,7 +3185,7 @@ void bindWrist(Mesh& m,const Person& who,const Rig& rig,const Pose& p) {
         // Leave the dorsal edge of the cuff and brush the pads of the
         // curled fingers before the thumb traps the selvage at the index.
         start=mix(start,left.at(.014f,-.033f,-.005f),closeup);
-        end=mix(end,opposite.at(-.038f,.0629f,.066f),closeup);
+        end=mix(end,opposite.at(-.038f,.06239f,.066f),closeup);
         V mid=relativeTo(opposite,mix(start,end,.51f));
         control=mix(control,opposite.at(mid.x,.096f-.006f*pull,mid.z+.009f-.005f*pull),closeup);
     }

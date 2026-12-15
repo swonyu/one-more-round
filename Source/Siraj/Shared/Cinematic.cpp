@@ -89,11 +89,14 @@ View Game::shot()const{
     const float t=sceneAge(),k=smooth(t/shotDuration()),sway=breath(sceneTime);
     if(scenePage()==Page::Opening){
         if(story==0){
-            // Follow his eyes down to the tape, then rise as the line lands.
-            const float draw=std::sin(pi*k);
+            // Keep both wrists above the first subtitle. Ease down for
+            // the tuck, then rise with the chin before the cut to the desk.
+            // Large text adds a second line at the bottom of the shot.
+            const float tuck=std::exp(-sq(k-.77f)/.016f);
+            const float extra=prefs.hud ? 1.f : 0.f;
             V eye=lead.pos+local({-1.38f+.268f*k,1.428f-.236f*k,1.390f+sway+.171f*k},lead.angle);
-            V target=lead.pos+local({.179f,.179f,1.392f+.072f*k-.012f*draw},lead.angle);
-            return {eye,target,31.1f-1.61f*k};
+            V target=lead.pos+local({.179f,.179f,1.282f+.055f*k-.087f*tuck-.051f*extra},lead.angle);
+            return {eye,target,36.1f+5.71f*k+4.13f*extra};
         }
         if(story==1){
             // The actual invoice and its overdue stamp sit on the gym desk.

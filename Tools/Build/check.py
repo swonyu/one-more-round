@@ -27,7 +27,7 @@ import tempfile
 import zlib
 
 
-SUITES = ('SavePolicy', 'HarborAudio', 'OpeningAudio', 'ScenePlayback', 'HarborJourney', 'Fleet', 'Season', 'Sunday', 'Practice', 'Interruption', 'Record')
+SUITES = ('SavePolicy', 'HarborAudio', 'OpeningAudio', 'OpeningPose', 'ScenePlayback', 'HarborJourney', 'Fleet', 'Season', 'Sunday', 'Practice', 'Interruption', 'Record')
 WARNINGS = ['-Wall', '-Wextra', '-Werror', '-Wshadow', '-fno-exceptions', '-fno-rtti']
 
 

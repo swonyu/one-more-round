@@ -45,7 +45,7 @@ For a local Shipping build, run the package command on each target OS after setu
 
 ## Offline checks
 
-On macOS, run all eleven checks with Python 3.9 or newer, clang++ with C++20 support, ffmpeg with libx264 and ffprobe.
+On macOS, run all twelve checks with Python 3.9 or newer, clang++ with C++20 support, ffmpeg with libx264 and ffprobe.
 
 ```sh
 python3 Tools/Build/check.py
