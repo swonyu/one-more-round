@@ -40,7 +40,10 @@ void Game::challenge(bool retry){
         for(int j=0;j<3;++j)bout.echo[j]=career.taught[j];
         ++career.attempts;checkpoint();
     }
-    if(retry)beginRound(true);
+    if(retry){
+        if(bout.practice)frozenAge=0;
+        beginRound(true);
+    }
     else {switchTo(Page::Walkout);sound(Sound::Applause,.78f);sound(Sound::PageTurn,.63f);}
 }
 void Game::beginRound(bool first){
@@ -71,7 +74,26 @@ void Game::decide(int i,Controls& controls){
     const float dist=len(vector);
     const V forward=unit(vector);
     V tangent=cross(forward,up);
-    if(bout.practice){f.plan=-1;f.mind=0;return;}
+    if(bout.practice){
+        f.plan=-1;f.mind=0;
+        if(pattern==Practice::Free||f.busy())return;
+        lower(f.hesitation,step);
+        const bool pair=pattern==Practice::OneTwo;
+        const int type=pair?f.beat:int(pattern)-int(Practice::Jab);
+        const auto& move=action[type];
+        // Walk into range before committing. The player can still move or interrupt.
+        const float reach=move.extension+move.closing+.06f;
+        const float gap=dist-reach;
+        if(gap>0||(gap<-.18f&&f.hesitation>.2f)){
+            V walk=forward*(gap>0?clamp(gap*2.4f,.32f,.86f):-.47f);
+            controls.axisX=walk.x;controls.axisY=walk.y;
+        }else if(f.hesitation<=0&&f.gas>=move.gas){
+            controls.pressed|=techniques[type];
+            if(pair)f.beat=1-f.beat;
+            f.hesitation=pair&&type==0?.15f:1.f;
+        }
+        return;
+    }
     lower(f.decision,step);lower(f.hesitation,step);lower(f.runClock,step);lower(f.brace,step);
     if(f.busy())return;
     bool hasRange=id==5||id==2;
@@ -288,7 +310,12 @@ void Game::impact(int i,int type){
         particles(place,forward,false,5);
     }
     opp.hp=std::max(0.f,opp.hp-damage);
-    if(bout.practice&&opp.hp<=.001f){opp.hp=opp.trail=opp.maxHp;opp.pos=bound(f.pos+forward*1.56f);opp.play(Move::Rest,0);}
+    if(bout.practice&&opp.hp<=.001f){
+        opp.hp=opp.trail=opp.maxHp;
+        if(pattern==Practice::Free)opp.pos=bound(f.pos+forward*1.56f);
+        else bout.fighter[1].hesitation=1.15f;
+        opp.play(Move::Rest,0);
+    }
     bout.reaction=std::max(bout.reaction,peak?.96f:blocked?.25f:.58f);
     bout.freeze=std::max(bout.freeze,blocked?.026f:peak?.078f:.043f);bout.shake=blocked?.21f:peak?1.f:.47f;
     bout.lastImpact=i;bout.pulse=.21f;

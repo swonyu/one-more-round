@@ -19,6 +19,14 @@ Players learning [Sifu](https://www.reddit.com/r/SifuGame/comments/1ubl64s/how_d
 
 In a [discussion of readable fight choreography](https://www.reddit.com/r/ActionMovies/comments/1pw1kop/which_action_scene_has_the_cleanest_choreography/), several people single out wider framing. Keep the action axis stable, show where the feet land and reserve close-ups for the walkout and the moment after the bell. A counter can punctuate contact without cutting to a second camera. A player who turns off shake should still be able to tell whether the blow landed.
 
+### Practice the move that beat you
+
+[A player describing a difficult training session](https://www.reddit.com/r/SifuGame/comments/1w9l6iy/i_know_development_is_over_but_i_kinda_wish/) wanted to repeat a single attack instead of waiting for a random opening. In [a discussion about reading kicks](https://www.reddit.com/r/SifuGame/comments/1bvdyqh/), several players suggested watching the same windup in practice.
+
+Keep the still training partner for working on combinations. Add a choice of one repeated move or a jab followed by a cross. Let the player switch drills during a pause. Within a session, the player should be able to see how many times they guarded or slipped without giving up the spot they picked in the ring.
+
+For the first playtest, ask someone who loses to Oda's kick to find the kick drill on their own. Then play the rematch with hints off. Look for recognition of the movement. A win alone does not demonstrate that the drill helped.
+
 ## A district people remember
 
 The [Kamurocho discussion](https://www.reddit.com/r/yakuzagames/comments/1qrl3xq/sorry_but_kamurocho_is_still_the_best_map/) includes competing preferences about size, familiarity and places to discover. Tideway's shutters, the blue market awnings and the rail bridge should be enough to find the route back to the gym. Give players an optional route to the fight. Let them walk past the address, talk to someone and come back without spending a lesson slot.
@@ -34,6 +42,8 @@ Daigo is 41. Keep his dark hair, weathered brow, fine stubble, charcoal vest and
 ## Give the player control of the cut
 
 [Players describe why pause and skip are separate actions](https://www.reddit.com/r/gamedesign/comments/1xdls86/why_arent_cutscenes_pausable/). Make the first shot establish the gym, cut to the unpaid envelope, then hold on Daigo as he hears Ren's name. Subtitle the exchange in English. Give the player time to read and let them pause the shot or skip it. Test that resuming preserves the line, camera position and the player's place in the story. Check the framing against [Epic's camera guidance](https://dev.epicgames.com/documentation/unreal-engine/cinematic-cameras-in-unreal-engine?lang=en-US).
+
+[Readers disagree about full voice acting](https://www.reddit.com/r/JRPG/comments/1kql4h4/do_you_prefer_voice_overs_in_rpgs_or_silent_text/). Some value the performance. Others want to read at their own pace. Check the morning exchange with sound muted first. Can the player name the speaker, tell who left the envelope and explain why Ren matters? Keep the option to hold a line even if recorded dialogue is added.
 
 ## How to judge the result
 

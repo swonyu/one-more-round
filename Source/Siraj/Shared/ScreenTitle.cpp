@@ -130,7 +130,8 @@ void Press::choices(Game& game,float x,float y,float w,float h,int style){
             float col=item.detail.empty()?w-50:w*.61f;
             type(item.name,x+17+indent,py+(h-cap)*.5f,cap,Face::Condensed,label,.65f,0,col);
             if(!item.detail.empty()){
-                bool adjust=(game.page==Page::Options || (game.page==Page::Exhibition && i<3));
+                const bool adjust=game.page==Page::Options||(game.page==Page::Exhibition&&i<3)||
+                    (game.practicePause()&&i==4);
                 auto value=adjust&&active?"<  "+item.detail+"  >":item.detail;
                 type(value,x+w-20,py+(h-cap*.8f)*.5f,cap*.8f,Face::Condensed,label,.3f,1,w*.35f);
             }

@@ -10,6 +10,12 @@ Walk from Tideway to the market, railway and waterfront. The map offers ten dest
 
 Press the map button in the gym to walk outside. Press it again to mark a route or choose assisted walking. A movement input returns control to you. During roadwork, follow the turns yourself. The map can stop the run. Turning hints off hides ordinary street prompts.
 
+## In the ring
+
+Exhibition opens on a three-round match. Each round lasts 75 seconds. Change **Rules** with left or right to pick a still partner or to have your opponent repeat a jab, cross, hook, kick or one-two. Practice has no time limit. Pause during a drill to review landed strikes, guards and slips. Change the pattern on the same screen to keep your counts. Restart the bout to reset them. Practice leaves your career alone.
+
+In a regular fight, guard to absorb a strike or time a slip to create an opening. Watch the amber focus meter. Drive needs at least 50 focus and 25 stamina. Training a student in the afternoon can change what Ren does on the final night.
+
 ## Development build
 
 This private source tree targets Unreal Engine 5.9 on Apple silicon and Windows x64. Production art, performance, input and packaging are still in development. No Steam login is required to play locally.
@@ -25,17 +31,17 @@ On Windows, use the Python launcher in place of python3 if needed. Setup builds 
 
 Local MetaHuman assemblies, third-party engine files, shader caches, packaged builds and saves are excluded from version control. Characters use the shared mesh path when their separately assembled face assets are absent. A fresh checkout will therefore look different from a workstation with local MetaHuman assets installed.
 
-For a local Shipping build, run the package command on each target OS after setup. Supply a new empty directory with the output option if a prior build already exists. Signing, hardware testing, distribution and Steam submission are separate steps. The Direct3D 11 Windows companion has its own [build and input notes](Platforms/Windows/README.md).
+For a local Shipping build, run the package command on each target OS after setup. On Apple silicon this requests an arm64 build for local testing without automatic provisioning. Supply a new empty directory with the output option if a prior build already exists. Signing, hardware testing, distribution and Steam submission are separate steps. The Direct3D 11 Windows companion has its own [build and input notes](Platforms/Windows/README.md).
 
 ## Offline checks
 
-On macOS, run the seven checks with Python 3.9 or newer, clang++ with C++20 support, ffmpeg with libx264 and ffprobe.
+On macOS, run the eight checks with Python 3.9 or newer, clang++ with C++20 support, ffmpeg with libx264 and ffprobe.
 
 ```sh
 python3 Tools/Build/check.py
 ```
 
-This builds the gameplay code and runs the save recovery, spatial audio, scene, route, street traffic, season and recording tests in a fresh temporary directory. To inspect the four endings, add `-f EndingFixtures` with a new directory name. The runner exports synthetic journals and their checksums. It never needs a player's save folder. The day and tournament replays exercise simulated input. The packaged game and physical controller require separate checks.
+This builds the gameplay code and runs the save recovery, spatial audio, scene, route, street traffic, season, practice drill and recording tests in a fresh temporary directory. To inspect the four endings, add `-f EndingFixtures` with a new directory name. The runner exports synthetic journals and their checksums. It never needs a player's save folder. The day and tournament replays exercise simulated input. The packaged game and physical controller require separate checks.
 
 ## Play
 
@@ -55,6 +61,6 @@ This builds the gameplay code and runs the save recovery, spatial audio, scene, 
 | Back | Esc | Circle |
 | Controls | H | Create |
 
-Drive costs 50 focus. Practice with any opponent from Exhibition. Adaptive resistance is optional and depends on the connected controller and platform.
+Practice with any opponent from Exhibition. Adaptive resistance is optional and depends on the connected controller and platform.
 
 See [credits](CREDITS.md) for the motion, font, material and runtime sources.

@@ -59,6 +59,110 @@ void FRoundSession::Exercise(siraj::Controls& Keys){
         }
         return;
     }
+    if(Scenario==TEXT("Drills")){
+        Keys.pad=true;Keys.playStation=true;
+        auto Check=[this](bool Valid,const TCHAR* Name){
+            if(!Valid){
+                UE_LOG(LogTideway,Error,TEXT("Drill check failed at %s"),Name);
+                Story.leave=true;
+            }
+        };
+        if(Frame==49)Tap(South);
+        if(Frame==64)Tap(Accept);
+        if(Frame==94)Tap(North);
+        if(Frame==103)Tap(West);
+        if(Frame==136){
+            Check(Story.page==Page::Exhibition&&Story.trainingMode&&Story.pattern==Practice::OneTwo,TEXT("select one-two"));
+            Shoot(TEXT("ChooseDrill"));
+        }
+        if(Frame==145)Tap(South);
+        if(Frame==155||Frame==225)Tap(Accept);
+        if(Frame==256){
+            Check(Story.page==Page::Ring&&Story.bout.practice,TEXT("enter ring"));
+            Shoot(TEXT("RepeatPair"));
+        }
+        if(Frame>=252&&Frame<500)Keys.held|=Cover;
+        if(Frame==493){
+            Check(Story.bout.fighter[1].thrown>=2&&Story.bout.fighter[0].guards>=1,TEXT("defend a pair"));
+            QAWait=Story.bout.fighter[1].thrown;
+            Tap(PauseGame);
+        }
+        if(Frame==498||Frame==508)Tap(North);
+        if(Frame==524)Tap(West);
+        if(Frame==550){
+            Check(Story.practicePause()&&Story.selection==4&&Story.pattern==Practice::Kick,TEXT("switch to kicks"));
+            Shoot(TEXT("SwitchDrill"));
+        }
+        if(Frame==574)Tap(ReturnTo);
+        auto& Rival=Story.bout.fighter[1];
+        if(Frame>574&&QAState==0&&Rival.technique==3&&Rival.phase()>.285f){
+            Shoot(TEXT("ReadKick"));QAState=1;
+        }
+        if(Frame==905){
+            Check(Story.page==Page::Ring&&QAState==1&&Rival.thrown>QAWait&&Story.bout.remaining==75.f,TEXT("live kick"));
+            Tap(PauseGame);
+        }
+        if(Frame==912)Tap(North);
+        if(Frame==924)Tap(Accept);
+        if(Frame==947){
+            Check(Story.page==Page::Title&&!Story.trainingMode&&!Story.bout.practice,TEXT("clear training"));
+            Story.leave=true;
+        }
+        return;
+    }
+    if(Scenario==TEXT("PierNight")){
+        // Reach Pier Nine using the menu and fight with ordinary controller
+        // inputs. No edits to health, time, the AI, scores or career saves.
+        Keys.pad=true;Keys.playStation=true;
+        if(Frame==55)Tap(South);
+        if(Frame==73)Tap(Accept);
+        if(Frame==128)Shoot(TEXT("PierSelection"));
+        if(Frame==160)Tap(Accept);
+        if(Frame==203)Shoot(TEXT("PierWalkout"));
+        if(Frame==321)Shoot(TEXT("PierRival"));
+        if(Frame>190&&Story.page!=Page::Walkout&&Story.page!=Page::Ring&&
+           Story.page!=Page::Break&&Story.page!=Page::Verdict){
+            UE_LOG(LogTideway,Error,TEXT("PierNight could not enter the exhibition"));
+            Story.leave=true;return;
+        }
+        if(Story.page==Page::Ring){
+            const auto& B=Story.bout;
+            const auto& Me=B.fighter[0];
+            const auto& Rival=B.fighter[1];
+            ++QAWait;
+            const float Gap=len(Rival.pos-Me.pos);
+            if(Gap>1.06f)Keys.held|=East;
+            if(Rival.attack()&&!Rival.contact&&Rival.phase()>.12f){
+                if(Me.gas>36.f&&Me.slips==0&&Rival.phase()>.25f&&!Me.busy())Tap(Slip);
+                else Keys.held|=Cover;
+            }else if(!Me.busy()&&Me.gas>17.f&&Gap<1.45f&&Me.recover<.055f){
+                constexpr uint32 Plan[]={LightHit,Straight,Hook,LightHit,RoundKick,Straight};
+                Tap(Me.focus>=50.f&&Me.gas>=25.f?Finish:Plan[Me.thrown%6]);
+            }
+            if(QAWait==30)Shoot(TEXT("PierBell"));
+            if(QAState==0&&Me.attack()&&Me.phase()>.27f){
+                Shoot(TEXT("PierJab"));QAState=1;
+            }else if(QAState==1&&Me.landed>0&&Me.attack()&&Me.thrown>1&&Me.phase()>.36f){
+                Shoot(TEXT("PierCombination"));QAState=2;
+            }else if(QAState==2&&Rival.attack()&&Rival.phase()>.20f&&Me.guards>0){
+                Shoot(TEXT("PierGuard"));QAState=3;
+            }else if(QAState==3&&Me.thrown>=5&&Me.attack()&&Me.phase()>.34f){
+                Shoot(TEXT("PierCounter"));QAState=4;
+            }
+        }
+        if(Story.page==Page::Break&&Story.age>1.5f)Tap(Accept);
+        if(Story.page==Page::Verdict&&Story.age>2.75f&&QAState!=5){
+            Shoot(TEXT("PierResult"));QAState=5;
+        }
+        if(Story.page==Page::Verdict&&Story.age>3.5f)Story.leave=true;
+        if(Frame>=1820)Story.leave=true;
+        if(Story.leave){
+            auto& Me=Story.bout.fighter[0];
+            UE_LOG(LogTideway,Display,TEXT("PierNight controller frames %d throws %d landed %d guards %d slips %d"),QAWait,Me.thrown,Me.landed,Me.guards,Me.slips);
+            if(QAWait<125||Me.thrown<1)UE_LOG(LogTideway,Error,TEXT("PierNight missing play"));
+        }
+        return;
+    }
     if(Scenario==TEXT("FirstLight")){
         // Hands off during the dialogue. This review captures the same line
         // durations, ambient mix and control handoffs as the playable story.

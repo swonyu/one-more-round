@@ -239,8 +239,8 @@ struct Kit {
 Kit kit(Venue venue){
     switch(venue){
     case Venue::Gym:
-        return {{0x648080,0,.14f,Material::Canvas},{0xb7b89e,0,.13f,Material::Canvas},
-                {0x163739,0,.18f,Material::Fabric},cream,canvas,"TIDEWAY",venue};
+        return {{0x466764,0,.22f,Material::Canvas},{0xbdaf91,0,.13f,Material::Canvas},
+                {0x385b55,0,.18f,Material::Fabric},cream,{0xd9c7a7,0,.17f,Material::Canvas},"TIDEWAY",venue};
     case Venue::Garage:
         return {{0x69696a,0,.18f,Material::Canvas},{0xc1a165,0,.18f,Material::Canvas},
                 {0x28272a,0,.14f,Material::Fabric},charcoal,canvas,"PIER 9",venue};
@@ -252,6 +252,8 @@ Kit kit(Venue venue){
                 {0x141626,0,.27f,Material::Fabric},cream,cream,"PORT CROWN",venue};
     }
 }
+
+#include "RingCanvas.inl"
 
 void emblem(Mesh& m,const Face& f,Venue owner,float size,Paint dye){
     if(owner==Venue::Gym)crest(m,f,size,dye);
@@ -380,12 +382,14 @@ void matPrinting(Mesh& m,const Kit& colors){
                 panel(m,p,u*.046f,u*.087f-n*.103f,dye);
             }
         }
+        if(colors.owner==Venue::Gym){ringcloth::hem(m,n,u,c,colors.mat);continue;}
         panel(m,c+n*.465f,u*3.93f,n*.011f,tint(colors.mat,.68f));
         for(int k=-57;k<=57;k++){
             V seam=c+n*.485f+u*(k*.068f);
             panel(m,seam,u*.014f,n*.0028f,dye);
         }
     }
+    if(colors.owner==Venue::Gym){ringcloth::scuffs(m,colors.mat);return;}
     // Thin arc-shaped scuffs and flecks of lifted screen print are biased to the
     // turning circles. Fresh tournament canvas has far fewer marks.
     Rand random{0x9b831a2+uint32_t(colors.owner)*281};
@@ -405,6 +409,7 @@ void matPrinting(Mesh& m,const Kit& colors){
 }
 
 void apron(Mesh& m,V n,Kit colors,int cornerIndex){
+    auto first=m.v.size();
     Face f{n*4.112f,n};
     auto at=[&](int j,float t){
         float x=4.065f*(j/48.f-1);
@@ -434,6 +439,7 @@ void apron(Mesh& m,V n,Kit colors,int cornerIndex){
             f.box(m,x,.305f,.084f,.042f,.031f,.012f,charcoal);
         }
     }
+    if(colors.owner==Venue::Gym)ringcloth::skirt(m,f,first,cornerIndex,at);
 }
 
 void corner(Mesh& m,float sx,float sy,Kit colors){
@@ -473,7 +479,8 @@ void ring(Hall& hall){
     Kit colors=kit(hall.venue);
     hall.solid({0,0,matZ*.5f},{8.31f,8.31f,matZ});
     roundedBox(m,{0,0,.267f},{8.18f,8.18f,.47f},.026f,iron);
-    roundedBox(m,{0,0,matZ-.053f},{8.27f,8.27f,.106f},.032f,colors.mat);
+    if(colors.owner==Venue::Gym)ringcloth::deck(m,colors.mat);
+    else roundedBox(m,{0,0,matZ-.053f},{8.27f,8.27f,.106f},.032f,colors.mat);
     matPrinting(m,colors);
     int side=0;
     for(V n:{north,east,-north,-east})apron(m,n,colors,side++);
@@ -501,6 +508,7 @@ void ropes(Mesh& m,Venue venue,V eye,bool match){
         };
         for(int k=0;k<4;k++){
             Paint p=k==3?scarlet:k==0?deepBlue:colors.rope;
+            if(venue==Venue::Gym){ringcloth::braid(m,n,k,p,at);continue;}
             if(venue==Venue::Arena)p=k==0||k==2?charcoal:cream;
             if(venue==Venue::Garage)p=k==1||k==2?tint(canvas,.82f):charcoal;
             for(int j=0;j<12;j++){

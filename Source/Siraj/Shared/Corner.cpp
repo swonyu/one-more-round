@@ -137,9 +137,20 @@ void fighter(Press& p,const Game& g,int index){
 void banner(Press& p,const Game& game){
     const auto& b=game.bout;
     const int sec=std::clamp(int(std::ceil(b.remaining)),0,75);
-    const Text timer=b.practice?"FREE":number(sec/60)+":"+two(sec%60);
+    const char* cue="FREE";
+    if(b.practice){
+        switch(game.pattern){
+        case Practice::Jab:cue="JAB";break;
+        case Practice::Cross:cue="CROSS";break;
+        case Practice::Hook:cue="HOOK";break;
+        case Practice::Kick:cue="KICK";break;
+        case Practice::OneTwo:cue="1 + 2";break;
+        default:break;
+        }
+    }
+    const Text timer=b.practice?cue:number(sec/60)+":"+two(sec%60);
     const Text venue=upper(venueLabel(game.arena()));
-    const Text title=b.practice?"OPEN PRACTICE":game.exhibition?"EXHIBITION":"PORT CROWN";
+    const Text title=b.practice?(game.pattern==Practice::Free?"OPEN PRACTICE":"DEFENSE DRILL"):game.exhibition?"EXHIBITION":"PORT CROWN";
     p.shade(477,30,243,1.4f,bone.fade(0),bone);
     p.shade(1200,30,243,1.4f,bone,bone.fade(0));
     headline(p,title+"   /   "+venue,957,18,19,bone,359,.5f,.15f,1,.045f);
@@ -238,8 +249,14 @@ void Press::ring(Game& g){
     if(b.announce>0&&!b.headline.empty()){
         float fade=clamp(b.announce*6);
         bool start=b.headline.substr(0,5)=="ROUND"||b.headline=="PRACTICE";
-        float size=start?65.f:50.f;
-        float y=start?275.f:231.f;
+        // The opening card clears when a strike starts. The clock already
+        // holds the round number, so a fast opener never fights behind it.
+        if(start){
+            fade*=smooth(b.announce/.34f-.94f);
+            if(b.fighter[0].attack()||b.fighter[1].attack())fade=0;
+        }
+        float size=start?46.f:43.f;
+        float y=216.f;
         float width=std::min(start?740.f:473.f,measure(b.headline,F::Display,size,.4f));
         if(g.prefs.contrast)slant(925-.5f*width,y-10,width+61,size+27,22,tar.fade(.91f*fade));
         size_t first=points.size();
@@ -247,7 +264,7 @@ void Press::ring(Game& g){
         headline(*this,b.headline,963,y+5,size,tar.fade(.92f*fade),width,.5f,.33f);
         headline(*this,b.headline,960,y,size,ink,width,.5f,.33f);
         for(size_t j=first;j<points.size();++j)points[j].pos.y-=(points[j].pos.x-960)*.063f;
-        streak(*this,940-width*.48f,y+size+24,width*1.21f,24,6.7f,bellOrange.fade(fade));
+        streak(*this,940-width*.48f,y+size+14,width*1.21f,16,5.4f,bellOrange.fade(fade));
     }
     if(p.chains>1&&p.chainTimer>.04f){
         Ink ink=chalk.fade(smooth(p.chainTimer*5));

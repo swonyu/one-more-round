@@ -21,6 +21,7 @@ enum Button : uint32_t {
     Mouse=1u<<21, TabNext=1u<<22, TurnLeft=1u<<23, TurnRight=1u<<24, ViewHelp=1u<<25
 };
 constexpr uint32_t techniques[]={LightHit,Straight,Hook,RoundKick,Finish};
+enum class Practice : uint8_t { Free, Jab, Cross, Hook, Kick, OneTwo, Count };
 struct Controls {
     uint32_t held=0, pressed=0;
     float axisX=0,axisY=0,lookX=0;
@@ -154,6 +155,9 @@ struct Game {
     float heading=0,viewAngle=0,stride=0,stomp=0;
     int nearby=-1,waypoint=-1,selectedPupil=0,exFoe=4,exVenue=1;
     bool trainingMode=false;
+    Practice pattern=Practice::Free;
+    const char* rulesName()const;
+    bool practicePause()const{return page==Page::Pause&&pauseHome==Page::Ring&&exhibition&&bout.practice;}
     int tallyMoney=0,lastFee=0;
     std::string notice;
     Hall hall;

@@ -1,6 +1,11 @@
 #include "RoundGame.h"
 namespace siraj {
 static const char* toggle(int value){return value?"On":"Off";}
+const char* Game::rulesName()const{
+    static constexpr const char* names[]={"Free practice","Repeat jab","Repeat cross","Repeat hook","Repeat kick","One-two"};
+    static_assert(sizeof(names)/sizeof(*names)==int(Practice::Count));
+    return trainingMode?names[int(pattern)]:"Three rounds";
+}
 Menu Game::menu()const{
     using Text=std::string;
     Menu result;
@@ -40,10 +45,11 @@ Menu Game::menu()const{
     case Page::Receipt:row(career.completed?"SEE THE ENDING":"NEXT DAY");break;
     case Page::Epilogue:row("CREDITS");row("MAIN MENU");break;
     case Page::Exhibition:row("OPPONENT",athletes[exFoe].name);row("VENUE",venueLabel(Venue(exVenue)));
-        row("RULES",trainingMode?"Free practice":"Three rounds");row("START");row("BACK");break;
+        row("RULES",rulesName());row("START");row("BACK");break;
     case Page::Pause:row("RESUME");row("HOW TO PLAY");row("SETTINGS");
         if(pauseHome==Page::Ring||pauseHome==Page::Break||pauseHome==Page::Walkout)row("RESTART BOUT");
         if(pauseHome==Page::Lesson)row("RESTART DRILL");
+        if(practicePause())row("PRACTICE",rulesName());
         row("MAIN MENU");break;
     case Page::Options:{
         static const char* modes[]={"Story","Club","Champion"};
@@ -73,8 +79,12 @@ void Game::switchTo(Page next,int row){
     prior=page;page=next;age=returning?frozenAge:0;selection=row;menuTween=.15f;hotspots.clear();
     if(next==Page::Title){
         if(outside)leaveStreet();
-        exhibition=false;trainingMode=false;
+        exhibition=false;
         if(worldLive){hall.fixed=Mesh{};motion.clear();hall.lights.clear();hall.solids.clear();worldLive=false;++worldVersion;}
+    }
+    if(!exhibition){
+        trainingMode=false;pattern=Practice::Free;
+        if(bout.practice)bout={};
     }
     if(next==Page::Desk) {
         const auto items=menu();
@@ -90,7 +100,8 @@ void Game::returnFromOverlay(){
 void Game::trigger(int token,int direction){
     const auto entries=menu();
     if(token<0||token>=int(entries.size())||!entries[token].enabled)return;
-    if(direction!=0&&page!=Page::Options&&page!=Page::Exhibition&&page!=Page::Guide)return;
+    const bool adjustPractice=practicePause()&&token==4;
+    if(direction!=0&&page!=Page::Options&&page!=Page::Exhibition&&page!=Page::Guide&&!adjustPractice)return;
     const int d=direction?direction:1;
     auto overlayTo=[&](Page p){returnPage=page;priorSelection=selection;guide=0;switchTo(p);};
     if(page!=Page::Opening&&page!=Page::Morning&&page!=Page::AfterBell)sound(direction?Sound::Select:Sound::Confirm,.72f);
@@ -148,7 +159,13 @@ void Game::trigger(int token,int direction){
     case Page::Exhibition:
         if(token==0)exFoe=1+(exFoe-1+d+8)%8;
         if(token==1)exVenue=(exVenue+d+4)%4;
-        if(token==2)trainingMode=!trainingMode;
+        if(token==2){
+            constexpr int count=int(Practice::Count)+1;
+            int rule=trainingMode?int(pattern)+1:0;
+            rule=(rule+d+count)%count;
+            trainingMode=rule!=0;
+            pattern=trainingMode?Practice(rule-1):Practice::Free;
+        }
         if(!direction&&token==3)challenge();
         if(!direction&&token==4)switchTo(Page::Title,1+int(career.has));
         break;
@@ -156,6 +173,15 @@ void Game::trigger(int token,int direction){
         if(token==0)switchTo(pauseHome);
         else if(token==1)overlayTo(Page::Guide);
         else if(token==2)overlayTo(Page::Options);
+        else if(adjustPractice){
+            constexpr int count=int(Practice::Count);
+            pattern=Practice((int(pattern)+d+count)%count);
+            // Cancel the partner's pending strike, keeping damage, counters and scores.
+            auto& partner=bout.fighter[1];
+            if(partner.attack()||partner.move==Move::Walk)partner.play(Move::Rest,0);
+            partner.drift={};partner.speed=0;partner.buffer=-1;partner.bufferLeft=0;
+            partner.beat=0;partner.hesitation=.90f;
+        }
         else if(token==int(entries.size())-1)switchTo(Page::Title);
         else if(pauseHome==Page::Lesson)startLesson(drill.topic);
         else challenge(true);
@@ -253,7 +279,8 @@ void Game::navigate(const Controls& input){
                 if(selection!=spot.token){menuTween=.13f;sound(Sound::Select,.42f);}
                 mouseMode=true;selection=spot.token;
                 if(input.tap(Mouse)){
-                    if((page==Page::Options&&selection!=n-1)||(page==Page::Exhibition&&selection<3))
+                    if((page==Page::Options&&selection!=n-1)||(page==Page::Exhibition&&selection<3)
+                        ||(practicePause()&&selection==4))
                         trigger(selection,input.pointerX<spot.rect.x+spot.rect.w*.5f?-1:1);
                     else trigger(selection);
                     return;

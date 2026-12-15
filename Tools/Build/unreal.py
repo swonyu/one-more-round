@@ -73,10 +73,23 @@ def main():
         if output.exists() and (not output.is_dir() or any(output.iterdir())):
             cli.error('Choose an empty output directory.')
         output.mkdir(exist_ok=True, parents=True)
+        local = []
+        if mac:
+            # A local archive should never try to provision a developer team.
+            local.append('-NoCodeSign')
+            if platform.machine() == 'arm64':
+                local.append('-clientarchitecture=arm64')
+        # The editor, UBT and shader workers have separate concurrency limits.
+        # Keep a one-job build practical when sharing a development machine.
+        cooker = '-CoreLimit='+str(max(3, args.jobs+1))
+        if args.jobs == 1:
+            cooker += ' -ini:Engine:[DevOptions.Shaders]:PercentageUnusedShaderCompilingThreads=95'
+            cooker += ' -ini:Engine:[DevOptions.Shaders]:NumUnusedShaderCompilingThreads='+str(max(1,(os.cpu_count() or 2)-1))
         run(uat,'BuildCookRun','-project='+str(PROJECT),'-NoP4','-platform='+target,
             '-clientconfig=Shipping','-build','-cook','-stage','-pak','-package','-archive',
             '-archivedirectory='+str(output),'-unattended','-utf8output',
-            '-UbtArgs=-MaxParallelActions='+str(args.jobs))
+            '-UbtArgs=-MaxParallelActions='+str(args.jobs), '-NoDebugInfo',
+            '-AdditionalCookerOptions='+cooker, *local)
 
 
 if __name__ == '__main__':

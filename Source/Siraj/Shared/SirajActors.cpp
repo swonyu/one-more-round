@@ -2078,8 +2078,12 @@ void nativeShoulder(Mesh& m,const Person& who,const Rig& rig,int i,
         if(!sleeve) {
             const auto& skin=rim[column];
             const float axial=curve.upperLength*fraction-dot(skin.p-arm.a,axis);
-            const float slope=dot(skin.n,axis)/std::max(.56f,dot(skin.n,direction));
-            const float margin=.0008f+.0016f*ramp(axial,.001f,.010f);
+            // Approximate the radius change with the two measured slopes.
+            // At the contact line their average spans the native contour.
+            auto taper=[&](V n) {return dot(n,axis)/std::max(.56f,dot(n,direction));};
+            const float run=std::max(.005f,.565f*curve.upperLength-dot(skin.p-arm.a,axis));
+            const float slope=mix(taper(skin.n),taper(skin.contact),.5f*clamp(axial/run));
+            const float margin=.0008f+.00115f*ramp(axial,.001f,.010f);
             return skin.p+axis*axial+direction*(skin.clearance+(margin+ease)*mass-slope*axial);
         }
         const float spin=roll*(.22f+.78f*fraction);
@@ -2111,7 +2115,7 @@ void nativeShoulder(Mesh& m,const Person& who,const Rig& rig,int i,
             }
             // Cross the skin over several rows, away from the open cut.
             const float station=mix(cuff,start,float(row)/bandRows);
-            const float sink=.018f*ramp(station,.550f,cuff);
+            const float sink=.018f*ramp(station,.542f,cuff);
             Paint skin=tone(who.skin,.789f-.042f*clamp(-high));
             skin.gloss=-.594f;
             return Point{section(station,direction,-sink,column),skin};
@@ -2143,8 +2147,12 @@ void nativeShoulder(Mesh& m,const Person& who,const Rig& rig,int i,
     });
     // Use the skinned native normals across the overlap, then fade into
     // the procedural deltoid. The hidden return never catches a highlight.
-    if(!sleeve) for(int row=0;row<=bandRows;++row) for(int column=0;column<=radial;++column) {
+    if(!sleeve) for(int row=0;row<=rows;++row) for(int column=0;column<=radial;++column) {
         auto& vertex=m.v[first+size_t(row*(radial+1)+column)];
+        // Explicit skin UVs use xy. The sign of z identifies the native
+        // arm and its magnitude follows the same actor scale as xy.
+        vertex.uvw.z=side;
+        if(row>bandRows) continue;
         const auto& skin=rim[(column+radial/2)%radial];
         const float blend=ramp(float(row),5.f,float(bandRows));
         const V target=mix(skin.contact,skin.n,ramp(float(row),2.f,4.f));
@@ -2623,6 +2631,7 @@ void singlet(Mesh& m,const Person& who,const Rig& rig) {
     const float hemWidth=.171f*frameWidth+.011f*(bulk-1);
     const float depth=.68f+.32f*bulk;
     const float tension=rig.twist;
+    const bool cotton=who.id==0;
     auto neckPoint=[&](float a) {
         float cs=std::cos(a);
         auto point=neck.section(a,neck.cut(cs),who);
@@ -2674,6 +2683,7 @@ void singlet(Mesh& m,const Person& who,const Rig& rig) {
                 float taper=who.woman?.035f:.019f;
                 float waist=bump(lo-.407f,.364f)*ramp(lo,1,.694f),ribs=bump(lo-.812f,.223f);
                 float width=mix(hemWidth,std::abs(under[j].x),lo)-waist*taper+.019f*ribs*(1-lo);
+                if(cotton) width+=.0061f*accent(lo,.43f,.728f,.905f)-.0034f*accent(lo,0,.378f,.651f);
                 float thick=mix(.125f*sign*depth,centerY,lo)-sign*.018f*waist;
                 float lateralY=under[j].y*lo;
                 float z=mix(chestBottom,under[j].z,y);
@@ -2722,19 +2732,57 @@ void singlet(Mesh& m,const Person& who,const Rig& rig) {
             float gather=.0063f*std::sin(18.4f*s+3.9f*h)*bump(h-.08f,.147f);
             float clearEdge=ramp(w,1,.819f)*ramp(h,1,.914f)*ramp(h,0,.069f);
             float fold=(pull+buckle+blade+spine+hanging+gather)*clearEdge;
+            float crease=fold;
+            if(cotton) {
+                // Keep the binding, and the neighbouring rows used to compute
+                // its normals, on the fitted cut even with an arm raised.
+                float arm=ramp(h,.374f,.551f)*ramp((1-w)*cols*.5f,4.87f,3.03f);
+                float drape=(1-arm)*ramp(rows-row,3.f,5.f)*clearEdge;
+                // The drape runs from the straps down the flanks. A reach
+                // shifts the ridge outwards, a raised arm pulls it taut.
+                float reach=sockets[j].press,lift=sockets[j].lift;
+                float run=1-h;
+                float line=w-.526f+.035f*side+run*(.547f-.216f*reach)+.182f*sq(run);
+                float fan=(ridge(line,.102f)+.74f*ridge(line-.177f-.53f*sq(run),.093f))
+                           *bump(h-.733f,.208f)*(.0112f-.004f*lift);
+                float fall=w-.473f-.052f*side-.177f*sq(h-.575f)-s*tension*.147f+.431f*(h-.51f);
+                fan+=.0097f*ridge(fall,.095f)*bump(h-.431f,.231f);
+                fan+=.0059f*ridge(h-.782f-.214f*w+.037f*s,.047f)*bump(w,.313f);
+                // A long diagonal breaks into two shallow rolls at the sash.
+                float bias=h-.233f+.186f*s-.092f*sq(s)+.046f*tension*s;
+                float rolls=.0125f*ridge(bias,.052f)*bump(s+.207f,.659f);
+                rolls+=.0107f*ridge(h-.149f-.076f*s-.117f*sq(s),.049f)*bump(s-.338f,.628f);
+                rolls+=.0081f*ridge(h-.083f+.026f*s-.055f*sq(s),.046f);
+                rolls+=.0059f*ridge(h-.293f-.155f*w+.053f*s,.053f)*w;
+                crease=mix(fold,fan+rolls,drape);
+                fold=mix(fold,fan+rolls+.60f*(blade+spine),.79f*drape);
+            }
             V normal=unit(mix(rig.pelvis.dir({side*x,sign*(1-y),0}),
                               shoulder.dir({side*x,sign*(1-y),.58f*hi}),lo),shoulder.y);
             world+=normal*fold;
             // Match the sleeve perimeter exactly, even on a turning torso.
             if(w>=1 && row>=skirtRows)
                 world=sockets[j].point(sign*std::sin(hi*pi),-std::cos(hi*pi));
-            // A darker sweat patch sits below the collar and spreads down
-            // the spine. A faded, irregular dye is brighter on raised folds.
-            float sweat=bump2(s-.023f,h-.771f,.277f,.236f)+.85f*bump2(w-.975f,h-.561f,.159f,.208f);
-            float salt=std::sin(17*s+12*h)*std::sin(24*h-5.1f*s);
-            float wear=1.041f-.226f*sweat+.061f*salt+fold*14.6f+.094f*hi;
-            Paint paint=tone(who.top,wear);
-            paint.gloss*=.81f+.49f*sweat;
+            Paint paint;
+            if(cotton) {
+                // The existing textile supplies the weave. Vary absorption
+                // in material space so damp areas stay put through a turn.
+                float nap=std::sin(37.4f*s+23.1f*h)*std::sin(53.7f*h-13.4f*s);
+                float damp=bump2(s+.036f*nap,h-.815f,.31f,.207f)
+                           +.765f*bump2(w-.94f,h-.572f,.172f,.196f)
+                           +.473f*back*bump2(s-.026f,h-.527f,.114f,.236f);
+                float wear=1.07f+.095f*nap+.061f*hi-.253f*damp+22.f*crease;
+                paint=tone(who.top,wear);
+                paint.gloss=.029f+.052f*damp;
+            } else {
+                // A darker sweat patch sits below the collar and spreads down
+                // the spine. A faded, irregular dye is brighter on raised folds.
+                float sweat=bump2(s-.023f,h-.771f,.277f,.236f)+.85f*bump2(w-.975f,h-.561f,.159f,.208f);
+                float salt=std::sin(17*s+12*h)*std::sin(24*h-5.1f*s);
+                float wear=1.041f-.226f*sweat+.061f*salt+fold*14.6f+.094f*hi;
+                paint=tone(who.top,wear);
+                paint.gloss*=.81f+.49f*sweat;
+            }
             return Point{world,paint};
         };
         sheets[face]={m.v.size(),cols,rows};
@@ -2794,6 +2842,7 @@ void singlet(Mesh& m,const Person& who,const Rig& rig) {
                     float y=seam+.025f*(side?1-u:u)+.0094f*v;
                     V pt=sheet.raised(m,x,y,.0022f+.0017f*std::sin(pi*v));
                     float dye=.999f+.697f*std::sin(pi*v)+.126f*std::sin(34*u);
+                    if(cotton) dye=.946f+.516f*std::sin(pi*v)+.132f*std::sin(34*u);
                     return Point{pt,tone(finish,dye)};
                 });
             }

@@ -87,9 +87,11 @@ void Game::makeView(){
     float corner=smooth((std::min(std::abs(plan.x),std::abs(plan.y))-3.05f)*1.41f);
     float closeCorner=smooth((std::min(std::abs(middle.x),std::abs(middle.y))-1.8f)*.75f);
     reach=mix(reach,std::min(reach,2.62f),corner*closeCorner);
-    float rise=std::min(2.87f,1.36f+distance*.225f+corner*.71f);
+    // Sit at the press rail in the open, lifting over the corner
+    // cushions as the fighters close on a post.
+    float rise=std::min(2.87f,1.07f+distance*.192f+corner*1.13f);
     V eye=middle+toward*reach+up*rise;
-    V target=middle+up*(1.01f+distance*.008f);
+    V target=middle+up*(1.055f+distance*.008f);
     float depth=len(eye-target);
     float faceDepth=depth-(middle.z+1.94f-target.z)*(eye.z-target.z)/depth;
     float frame=distance*.364f/depth;
@@ -100,14 +102,14 @@ void Game::makeView(){
         float k=smooth((age-.24f)/1.56f);
         V side=winner.forward();
         eye=mix(eye,winner.pos+toward*1.43f+side*1.54f+up*1.52f,k);
-        target=mix(target,winner.pos+up*1.33f+cross(side,up)*.16f,k);
+        target=mix(target,winner.pos+up*1.472f+cross(side,up)*.16f,k);
     }
     if(prefs.shake&&active==Page::Ring){
         float shake=sq(bout.shake)*.045f;
         eye+=V{std::cos(117*t),std::sin(93*t),std::sin(127*t)}*shake;
         target+=V{std::cos(119*t),std::sin(87*t),std::cos(115*t)}*(shake*.46f);
     }
-    camera={eye,target,active==Page::Verdict?36.f:fightFov};
+    camera={eye,target,active==Page::Verdict?39.2f:fightFov};
 }
 void Game::renderPeople(){
     const Page active=scenePage();

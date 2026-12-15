@@ -6,6 +6,8 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/TextureCube.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -14,6 +16,7 @@
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 #include "RenderUtils.h"
 
@@ -38,7 +41,31 @@ template<typename T> T* Attach(AActor* Owner){
     Owner->AddInstanceComponent(New);
     New->RegisterComponent();return New;
 }
-void Transfer(UProceduralMeshComponent* Dest,const siraj::Mesh& Data,TArray<int32>& Map,UProceduralMeshComponent* Sky=nullptr){
+// Only use the material already attached to Daigo's baked arms. The
+// procedural skin path stays available if that component is unavailable.
+UMaterialInterface* DaigoBodyMaterial(USkeletalMeshComponent* Arms) {
+    if(!IsValid(Arms))return nullptr;
+    static const FName SkinName(TEXT("MI_Body_Baked_VT"));
+    for(int32 Slot=0;Slot<Arms->GetNumMaterials();++Slot){
+        auto* Material=Arms->GetMaterial(Slot);
+        if(Material&&Material->GetFName()==SkinName)return Material;
+    }
+    return nullptr;
+}
+// Follow the two mirrored upper-arm islands of the body atlas. Return
+// along the inside of the arm, away from the exposed outer deltoid.
+FVector2D DaigoShoulderUV(siraj::V UV){
+    const float Scale=std::abs(UV.z);
+    const float U=siraj::clamp(UV.x/(.505f*Scale));
+    const float H=siraj::clamp(UV.y/(.244f*Scale));
+    const float Around=UV.z<0?U:1.f-U;
+    const float S=.868f-.216f*(Around-siraj::smooth((Around-.62f)/.26f));
+    const float D=S-.8f;
+    const float V=.136f+.294f*D+1.24f*D*D+.058f*H;
+    return FVector2D(UV.z<0?1.f+S:2.f-S,V);
+}
+void Transfer(UProceduralMeshComponent* Dest,const siraj::Mesh& Data,TArray<int32>& Map,
+              UProceduralMeshComponent* Sky=nullptr,UMaterialInterface* Body=nullptr){
     if(Sky&&Sky->GetNumSections())Sky->ClearAllMeshSections();
     if(Data.idx.empty()){if(Dest->GetNumSections())Dest->ClearAllMeshSections();return;}
     FProcMeshSection Pieces[3];
@@ -55,7 +82,12 @@ void Transfer(UProceduralMeshComponent* Dest,const siraj::Mesh& Data,TArray<int3
         // The inward sky sphere belongs to its own non-shadowing component.
         // Keep the city bounds tight for virtual shadows and ray traversal.
         const bool Above=Sky&&First.ink.surface==siraj::Surface::Light&&siraj::len2(First.p)>240.f*240.f;
-        FProcMeshSection& Piece=Pieces[Above?2:IsSkin?1:0];
+        // Slot two is the sky on the stage and the native shoulder on
+        // people. Shoulder panels own their vertices and share no edges
+        // by index with the remaining skin section.
+        const bool Cap=Body&&!Sky&&First.ink.surface==siraj::Surface::Skin&&
+            First.ink.gloss<0&&First.explicitUV&&std::abs(First.uvw.z)>.01f;
+        FProcMeshSection& Piece=Pieces[(Above||Cap)?2:IsSkin?1:0];
         // Analytic vertex normals keep curves smooth while each triangle
         // gets one projection direction on unwrapped architectural faces.
         const siraj::V Axis=First.n+Data.v[Idx[1]].n+Data.v[Idx[2]].n;
@@ -75,6 +107,11 @@ void Transfer(UProceduralMeshComponent* Dest,const siraj::Mesh& Data,TArray<int3
                 Vertex.UV2=FVector2D(Tag.emission,Tag.kind);
                 Vertex.UV3=FVector2D::ZeroVector;
                 Vertex.Color=Pigment(V.ink.color);
+                if(Cap){
+                    Vertex.UV0=DaigoShoulderUV(V.uvw);
+                    Vertex.UV1=Vertex.UV2=FVector2D::ZeroVector;
+                    Vertex.Color=FColor::White;
+                }
                 Piece.SectionLocalBox+=Pos;
                 Index=Piece.ProcVertexBuffer.Add(Vertex);
             }
@@ -85,11 +122,21 @@ void Transfer(UProceduralMeshComponent* Dest,const siraj::Mesh& Data,TArray<int3
         Pieces[2].bEnableCollision=false;Pieces[2].bSectionVisible=true;
         Sky->SetProcMeshSection(0,Pieces[2]);
     }
-    for(int i=0;i<2;++i){
+    if(!Sky&&Body&&Pieces[2].ProcIndexBuffer.Num()&&Dest->GetMaterial(2)!=Body){
+        Dest->SetMaterial(2,Body);
+#if !UE_BUILD_SHIPPING
+        UE_LOG(LogTideway,Display,TEXT("OMR Daigo shoulder material %s"),*Body->GetPathName());
+#endif
+    }
+    for(int i=0;i<(Sky?2:3);++i){
         if(Pieces[i].ProcIndexBuffer.Num()){
             Pieces[i].bEnableCollision=false;Pieces[i].bSectionVisible=true;
             Dest->SetProcMeshSection(i,Pieces[i]);
-        }else if(Dest->GetNumSections()>i)Dest->ClearMeshSection(i);
+        }else if(const FProcMeshSection* Existing=Dest->GetProcMeshSection(i)){
+            // Unreal keeps an empty slot after ClearMeshSection. Clearing it
+            // again would needlessly rebuild collision and the render proxy.
+            if(Existing->ProcIndexBuffer.Num()||Existing->ProcVertexBuffer.Num())Dest->ClearMeshSection(i);
+        }
     }
 }
 }
@@ -224,15 +271,22 @@ void FRoundSession::Lights(){
         Lens->GetCameraComponent()->PostProcessSettings.AutoExposureBias=Evening?-.32f:-.12f;
         return;
     }
-    if(Gym)Key({-.73f,.57f,.39f},rgb(0xffce9f),8.55f,true,2.1f);
+    const bool Practice=Gym&&Story.hall.lastMorning<0;
+    const bool Pier=Story.hall.venue==Venue::Garage&&Story.hall.lastMorning<0;
+    if(Practice){
+        // Low winter sun through the west glazing, with retaining walls
+        // and the window mullions doing the shaping at the fighters.
+        Key({-.85f,.41f,.438f},rgb(0xffc990),20.8f,true,.77f);
+        Lamps.Last()->SetVolumetricScatteringIntensity(1.55f);
+    }else if(Gym)Key({-.73f,.57f,.39f},rgb(0xffce9f),8.55f,true,2.1f);
     else if(Roof)Key({-.51f,.69f,.51f},rgb(0xff9f69),5.8f,true,2.5f);
     else Key({.42f,-.3f,.81f},rgb(0xb4c8ef),2.12f,true,4.1f);
-    Key({.38f,-.45f,.75f},rgb(0xc1d9ec),Gym?.81f:.75f,false,9.5f);
-    Key({-.29f,.53f,-.52f},rgb(0xafc7d7),Gym?.28f:.24f,false,8.f);
+    Key({.38f,-.45f,.75f},rgb(0xc1d9ec),Practice?.55f:Gym?.81f:.75f,false,9.5f);
+    Key({-.29f,.53f,-.52f},rgb(0xafc7d7),Practice?.205f:Gym?.28f:.24f,false,8.f);
     int lit=0;
     for(auto& Lamp:Story.hall.lights){
         bool shadow=lit<(Story.prefs.quality>=2?3:1)&&Lamp.power>=2.45f&&Lamp.radius>=5.6f;
-        Bulb(Lamp.p,Lamp.color,Lamp.radius,Lamp.power*(Arena?28.f:14.f),shadow,12.f);
+        Bulb(Lamp.p,Lamp.color,Lamp.radius,Lamp.power*(Arena?28.f:Practice?11.f:14.f),shadow,12.f);
         if(shadow)++lit;
     }
     if(Gym){
@@ -241,17 +295,48 @@ void FRoundSession::Lights(){
             // to catch the name engraved in the dark face of the belt.
             Bulb({4.055f,-7.57f,1.695f},rgb(0xffdea8),1.37f,1.85f,false,18);
         }
-        Bulb({-3.1f,-4.16f,3.36f},rgb(0xffdea4),7.6f,51,true,42);
-        Bulb({.42f,2.82f,4.18f},rgb(0xa7c5da),10.2f,79,false,72);
+        Bulb({-3.1f,-4.16f,3.36f},rgb(0xffdea4),7.6f,Practice?41.f:51.f,true,42);
+        Bulb({.42f,2.82f,4.18f},rgb(0xa7c5da),10.2f,Practice?53.f:79.f,false,72);
         Bulb({-4.05f,-3.46f,3.19f},rgb(0xb9dcf1),7.6f,30,false,66);
-        Bulb({.72f,-7.34f,2.48f},rgb(0xffefdf),4.62f,22,false,55);
+        Bulb({.72f,-7.34f,2.48f},rgb(0xffefdf),4.62f,Practice?13.f:22.f,false,55);
+        if(Practice){
+            // Reflection from the door window catches the knuckles and eyes.
+            Bulb({-2.16f,-7.85f,2.32f},rgb(0xffce99),4.9f,27.f,false,37);
+            Bulb({2.78f,-4.43f,3.1f},rgb(0xa8cce7),5.35f,47.f,false,54);
+        }
+    }else if(Pier){
+        // The two banks beyond the far corners light the shoulder and
+        // gloves, but their wide practical bulbs fall short of center ring.
+        for(const float Side:{-1.f,1.f}){
+            auto* Spot=Attach<USpotLightComponent>(Set);
+            const V Source{Side*6.01f,7.17f,3.15f};
+            const V Target{Side*-.56f,0,1.64f};
+            Spot->SetWorldLocation(Point(Source));
+            Spot->SetWorldRotation(Axes(Target-Source).Rotation());
+            Spot->SetIntensityUnits(ELightUnits::Candelas);
+            Spot->SetIntensity(Side>0?805.f:730.f);
+            Spot->SetLightColor(FLinearColor::FromSRGBColor(Pigment(rgb(Side>0?0xffd5a2:0xc8e0f2))));
+            Spot->SetInnerConeAngle(13.3f);
+            Spot->SetOuterConeAngle(35.f);
+            Spot->SetSourceRadius(13.f);
+            Spot->SetSoftSourceRadius(8.f);
+            Spot->SetAttenuationRadius(1630.f);
+            Spot->SetVolumetricScatteringIntensity(.31f);
+            Spot->SetCastShadows(Story.prefs.quality>=2);
+            Spot->SetShadowBias(.24f);
+            Lamps.Add(Spot);
+        }
+        // Overhead fluorescents reflected in the opposite corners.
+        Bulb({-1.45f,-2.24f,4.13f},rgb(0xffeddb),7.32f,70.f,Story.prefs.quality>0,31);
+        Bulb({2.53f,-2.76f,3.49f},rgb(0xffcea6),6.07f,50.f,false,54);
+        Bulb({-2.76f,-3.10f,2.31f},rgb(0xbcddec),5.58f,23.f,false,43);
     }else if(!Roof){
         Bulb({-.8f,-.99f,4.17f},rgb(0xffe3cb),7.85f,42.f,Story.prefs.quality>0,27);
     }
-    Haze->SetFogDensity(Gym?.022f:Roof?.027f:.014f);
+    Haze->SetFogDensity(Practice?.032f:Gym?.022f:Roof?.027f:Pier?.021f:.014f);
     Haze->SetFogInscatteringColor(Roof?FLinearColor(.58f,.265f,.266f):Gym?FLinearColor(.27f,.221f,.165f):FLinearColor(.067f,.11f,.16f));
     Haze->SetVolumetricFog(Story.prefs.quality>=2);
-    Lens->GetCameraComponent()->PostProcessSettings.AutoExposureBias=Gym?-1.34f:Roof?-1.30f:Arena?-1.73f:-1.45f;
+    Lens->GetCameraComponent()->PostProcessSettings.AutoExposureBias=Practice?-1.51f:Gym?-1.34f:Roof?-1.30f:Arena?-1.73f:Pier?-1.32f:-1.45f;
 }
 void FRoundSession::Quality(){
     if(Full!=Story.prefs.fullscreen){
@@ -310,7 +395,7 @@ void FRoundSession::RenderSet(){
 #if !UE_BUILD_SHIPPING
     const double TransferStart=Cost?FPlatformTime::Seconds():0.;
 #endif
-    Transfer(People,Story.motion,Strip);
+    Transfer(People,Story.motion,Strip,nullptr,DaigoBodyMaterial(Faces[0].Arms));
 #if !UE_BUILD_SHIPPING
     if(Cost)Cost->Transfer=1000.*(FPlatformTime::Seconds()-TransferStart);
 #endif
@@ -323,6 +408,11 @@ void FRoundSession::RenderSet(){
     auto& PP=Cam->PostProcessSettings;
     const bool Boxing=Page0==Page::Ring||Page0==Page::Break||Page0==Page::Lesson||Page0==Page::ClassSelect;
     PP.DepthOfFieldFocalDistance=Close||Boxing?float(Point(V0.target-V0.eye).Size()):0;
-    PP.DepthOfFieldFstop=Boxing?1.23f:Page0==Page::Opening?2.4f:2.1f;
-    PP.DepthOfFieldSensorWidth=Boxing?56.f:38.f;
+    // Trim the exposure as the verdict camera gets close to the winner.
+    if(!Story.outside&&Story.hall.venue==siraj::Venue::Garage&&Story.hall.lastMorning<0){
+        float Amount=Page0==Page::Verdict?siraj::smooth((Story.sceneAge()-.24f)/1.56f):0.f;
+        PP.AutoExposureBias=-1.32f-.52f*Amount;
+    }
+    PP.DepthOfFieldFstop=Boxing?1.82f:Page0==Page::Opening?2.4f:2.1f;
+    PP.DepthOfFieldSensorWidth=Boxing?49.f:38.f;
 }

@@ -59,7 +59,20 @@ void Press::front(Game& g){
         choices(g,111,443,690,78);
         type(upper(a.style),1786,772,37,F::Condensed,chalk,1.1f,1,602);
         rule(*this,1195,842,591);
-        desc(*this,g,g.trainingMode?"Practice against a stationary partner. Stamina recovers faster and the clock stays off.":a.trait,1195,877,589,21);
+        const char* note=a.trait;
+        if(g.trainingMode){
+            // The preview and in-ring cue describe the same drill.
+            switch(g.pattern){
+            case Practice::Free: note="Work on a still target. The clock stays off. Pause to change the drill.";break;
+            case Practice::Jab: note="Your partner repeats a jab. Watch the lead shoulder and time your guard.";break;
+            case Practice::Cross: note="Your partner repeats a cross. Watch the rear shoulder. Slip as it turns.";break;
+            case Practice::Hook: note="Your partner repeats a hook. Read the turn and guard before it lands.";break;
+            case Practice::Kick: note="Your partner repeats a kick. Watch the knee lift and slip out of range.";break;
+            case Practice::OneTwo: note="Your partner follows a jab with a cross. Guard the first and slip the second.";break;
+            default:break;
+            }
+        }
+        desc(*this,g,note,1195,877,589,21);
         cue(g.padMode?"LEFT / RIGHT":"A / D","Change",110,956);
         back(*this,g,g.padMode?410:305,956);
         return;
@@ -94,10 +107,15 @@ void Press::overlayMenu(Game& g){
         corner(*this,"ONE MORE ROUND","PAUSED");
         type("TIME OUT",105,220,96,F::Display,chalk,-1.4f,0,559);
         type(g.exhibition?"EXHIBITION":"DAY "+two(g.day()+1)+"    "+upper(g.contract().chapter),110,366,19,F::Body,red,2,0,543);
-        choices(g,111,465,509,74);
+        choices(g,111,465,509,g.practicePause()?66.f:74.f);
         back(*this,g,112,974);
         if(g.saveFailed)type((g.careerDirty||g.configDirty)?"Save failed. Keep the game open to retry.":"Save unavailable. Check storage before playing.",
                              110,887,17,F::Body,red,0,0,556);
+        else if(g.practicePause()){
+            const auto& who=g.bout.fighter[0];
+            type("Landed "+number(who.landed)+"     Guards "+number(who.guards)+"     Slips "+number(who.slips),
+                 110,890,18,F::Body,ash,0,0,540);
+        }
         else if(!g.exhibition)type(g.careerDirty?"Saving progress…":"Progress saved at your last checkpoint.",110,887,17,F::Body,ash,0,0,556);
         return;
     }
