@@ -55,14 +55,77 @@ struct FPerformanceSource final : FAnimNode_Base {
         PAIR(mouthPressD,X.Press);
         PAIR(mouthCornerUp,X.Smile);
         PAIR(noseWrinkle,X.Pain*.64f);
-        PAIR(eyeCheekRaise,.09f+X.Pain*.63f);
+        PAIR(eyeCheekRaise,X.RestCheek+X.Pain*.63f);
+        PAIR(eyeUpperLidUp,X.UpperLid);
+        PAIR(eyeWiden,X.Widen);
+        PAIR(browRaiseIn,X.InnerBrow);
+        PAIR(eyeLookUp,X.LookUp);
         #undef PAIR
         Curve(TEXT("CTRL_expressions_jawOpen"),X.Breath+X.Speech+X.Pain*.16f);
     }
 };
+// Corrections are offsets in the resting head frame, converted to the
+// relevant parent bone's local axes when each LOD's bone map is cached.
+struct FPortraitRig final : FAnimNode_RigLogic {
+    struct FShift { FCompactPoseBoneIndex Bone; FVector Local; };
+    TArray<FShift,TInlineAllocator<28>> Shifts;
+    float BrowShelfCm=0.f;
+    void CacheBones_AnyThread(const FAnimationCacheBonesContext& Context) override {
+        FAnimNode_RigLogic::CacheBones_AnyThread(Context);
+        Shifts.Reset();
+        const auto& Bones=Context.AnimInstanceProxy->GetRequiredBones();
+        auto Add=[&](const TCHAR* Name,double Depth){
+            const int32 Index=Bones.GetReferenceSkeleton().FindBoneIndex(FName(Name));
+            if(Index<0)return;
+            const auto Bone=Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Index));
+            if(Bone.GetInt()==INDEX_NONE)return;
+            FTransform Parent=FTransform::Identity;
+            for(auto P=Bones.GetParentBoneIndex(Bone);P.GetInt()!=INDEX_NONE;P=Bones.GetParentBoneIndex(P))
+                Parent=Parent*Bones.GetRefPoseTransform(P);
+            const FVector Offset=Parent.InverseTransformVector(FVector(0,-Depth,0));
+            Shifts.Add(FShift{Bone,Offset});
+        };
+        // Leave the lateral nose bridge and ForeheadInA3 fixed.
+        // They share weights with fine inner-corner lid triangles.
+        Add(TEXT("FACIAL_C_Forehead1"),0.420);
+        Add(TEXT("FACIAL_C_Forehead2"),1.000);
+        Add(TEXT("FACIAL_C_Forehead3"),1.000);
+        Add(TEXT("FACIAL_C_NoseBridge"),0.520);
+        Add(TEXT("FACIAL_C_NoseUpper"),0.100);
+        Add(TEXT("FACIAL_L_Forehead1"),0.420);
+        Add(TEXT("FACIAL_R_Forehead1"),0.420);
+        Add(TEXT("FACIAL_L_Forehead2"),1.000);
+        Add(TEXT("FACIAL_R_Forehead2"),1.000);
+        Add(TEXT("FACIAL_L_Forehead3"),0.950);
+        Add(TEXT("FACIAL_R_Forehead3"),0.950);
+        Add(TEXT("FACIAL_L_ForeheadInA1"),0.560);
+        Add(TEXT("FACIAL_R_ForeheadInA1"),0.560);
+        Add(TEXT("FACIAL_L_ForeheadInA2"),1.000);
+        Add(TEXT("FACIAL_R_ForeheadInA2"),1.000);
+        Add(TEXT("FACIAL_L_ForeheadInB1"),0.420);
+        Add(TEXT("FACIAL_R_ForeheadInB1"),0.420);
+        Add(TEXT("FACIAL_L_ForeheadInB2"),0.300);
+        Add(TEXT("FACIAL_R_ForeheadInB2"),0.300);
+        Add(TEXT("FACIAL_L_ForeheadMid1"),0.240);
+        Add(TEXT("FACIAL_R_ForeheadMid1"),0.240);
+        Add(TEXT("FACIAL_L_ForeheadMid2"),0.440);
+        Add(TEXT("FACIAL_R_ForeheadMid2"),0.440);
+        Add(TEXT("FACIAL_L_ForeheadOutA1"),0.085);
+        Add(TEXT("FACIAL_R_ForeheadOutA1"),0.085);
+        Add(TEXT("FACIAL_L_ForeheadOutA2"),0.160);
+        Add(TEXT("FACIAL_R_ForeheadOutA2"),0.160);
+    }
+    void Evaluate_AnyThread(FPoseContext& Output) override {
+        FAnimNode_RigLogic::Evaluate_AnyThread(Output);
+        if(BrowShelfCm>0.f){
+            for(const auto& S:Shifts)
+                Output.Pose[S.Bone].AddToTranslation(S.Local*BrowShelfCm);
+        }
+    }
+};
 struct FPerformanceProxy final : FAnimInstanceProxy {
     FPerformanceSource Face;
-    FAnimNode_RigLogic Solve;
+    FPortraitRig Solve;
     explicit FPerformanceProxy(UAnimInstance* Instance):FAnimInstanceProxy(Instance){
         Solve.AnimSequence.SetLinkNode(&Face);
     }
@@ -70,6 +133,7 @@ struct FPerformanceProxy final : FAnimInstanceProxy {
     virtual void PreUpdate(UAnimInstance* Instance,float Dt) override{
         FAnimInstanceProxy::PreUpdate(Instance,Dt);
         Face.In=static_cast<URoundPerformance*>(Instance)->Expression;
+        Solve.BrowShelfCm=Face.In.BrowShelfCm;
     }
 };
 }

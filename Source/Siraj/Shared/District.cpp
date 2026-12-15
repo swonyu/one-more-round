@@ -288,6 +288,28 @@ void Game::stroll(const Controls& input){
     }
 }
 void Game::streetView(){
+    if(scenePage()==Page::Visit&&street.near==Place::Noodles){
+        const auto& stall=landmark(Place::Noodles);
+        const V cook=stall.door-cross(up,stall.outward)*.45f-stall.outward*1.758f+up*1.56f;
+        const V away=unit((walking-cook).xy(),stall.outward);
+        const float span=std::max(1.2f,len((walking-cook).xy()));
+        // A fixed separation in the frame keeps Mori just beyond the text,
+        // with Oki on the right even at the two extremes of the doorway.
+        const V pivot=walking+up*1.61f;
+        float reach=2.09f;
+        V eye;
+        for(int i=0;i<3;i++){
+            float angle=.248f+std::asin(reach*std::sin(.248f)/span);
+            V offset=away*std::cos(angle)+cross(up,away)*std::sin(angle);
+            eye=street.block.camera(pivot,pivot+offset*reach+up*.038f);
+            float clipped=len((eye-pivot).xy());
+            if(clipped>=reach-.001f)break;
+            reach=clipped;
+        }
+        V aim=cook-cross((cook-eye).xy(),up)*.208f-up*.184f;
+        camera={eye,aim,30.f};
+        return;
+    }
     const V forward=fwd(viewAngle),side=right(viewAngle);
     if((scenePage()==Page::Visit||scenePage()==Page::Card)&&street.near!=Place::Count){
         const auto& front=landmark(street.near);
@@ -307,6 +329,16 @@ void Game::streetView(){
 }
 void Game::districtPeople(){
     V sight=unit(camera.target-camera.eye);
+    const auto& stall=landmark(Place::Noodles);
+    const V counterOrigin=stall.door-stall.outward*.9f;
+    const V toOki=counterOrigin-cross(up,stall.outward)*.45f-stall.outward*1.08f+up*1.48f-camera.eye;
+    const float range=len(toOki);
+    const bool atCounter=street.near==Place::Noodles&&scenePage()==Page::Visit;
+    if(atCounter||(range<19&&dot(toOki,sight)>.29f*range&&dot(camera.eye-counterOrigin,stall.outward)>0)){
+        const bool answered=visit().place==Place::Noodles&&career.visited(day());
+        drawOki(motion,counterOrigin,stall.outward,atCounter?sceneAge()+(answered?.61f:0.f):sceneTime,
+                walking+up*1.67f,atCounter,atCounter||range<4.7f?2:range<9.6f?1:0);
+    }
     for(int i=0;i<Harbor::pedestrianCount;++i){
         Pose p;
         p.pos=street.block.pedestrian(i,street.elapsed,p.angle);

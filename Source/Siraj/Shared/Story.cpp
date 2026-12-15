@@ -36,13 +36,13 @@ const Contract season[nights]={
     {8,Venue::Arena,57,"The empty stool","Bay Arena","Port Crown semifinal",
      "Ren Kanda","If we both get through tonight, who sits in your corner tomorrow?",
      "Aya. You get Sota. Tell him to bring the ice bucket with the good handle.",
-     "Kuroda kept his belt. The promoter checked the series standings twice before handing me the last finals pass.",
+     "Kuroda left his gloves in the ring. The promoter turned the standings over, found my name on the reserve list and handed me the last pass.",
      "Kuroda set the old belt down between us and bowed. Behind him I saw a kid in a teal vest grinning like an idiot."},
     {1,Venue::Arena,70,"One more round","Bay Arena","Port Crown final",
      "Ren Kanda","The first time I came in, I was too short to reach the bell. You put a stool under it.",
      "You made me promise to fight you for real one day. I haven’t forgotten.",
      "For a moment I wanted to tell him where he’d left himself open. Then I saw how high he was holding the belt.",
-     "Ren was up before the count was over. He shook my hand and asked if we could look at the tape in the morning."}
+     "Ren sat on the stool until his legs were steady. Then he asked if we could look at the tape in the morning."}
 };
 const Upgrade upgrades[3]={
     {13,"Fresh pads","Repaired pads add 4,000 yen to every future class."},

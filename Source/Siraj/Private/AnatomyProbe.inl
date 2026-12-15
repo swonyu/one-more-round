@@ -1,10 +1,12 @@
-// Temporary editor-only measurement. Include at file scope in RoundFace.cpp.
+// Isolated editor calibration output for the local character pipeline.
 #if WITH_EDITOR && WITH_EDITORONLY_DATA
 #include "Engine/SkeletalMesh.h"
 #include "Rendering/SkeletalMeshModel.h"
 #include "Rendering/SkeletalMeshLODModel.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "HAL/FileManager.h"
 
 static void DumpRingBody(const FString& Name)
@@ -13,7 +15,8 @@ static void DumpRingBody(const FString& Name)
     IFileManager::Get().MakeDirectory(*Directory,true);
     for (const TCHAR* Part : {TEXT("Body"),TEXT("Face")}) {
         FString Key=TEXT("SKM_")+Name+TEXT("_")+Part+TEXT("Mesh");
-        const FString Dest=Directory/(Key+TEXT(".tsv"));
+        const bool FullFace=Part[0]=='F'&&FParse::Param(FCommandLine::Get(),TEXT("FullFace"));
+        const FString Dest=Directory/(Key+(FullFace?TEXT("_full.tsv"):TEXT(".tsv")));
         if (IFileManager::Get().FileExists(*Dest)) continue;
         const FString Address=(TEXT("/Game/MetaHumans")/Name/Part/Key)+TEXT(".")+Key;
         auto* Model=LoadObject<USkeletalMesh>(nullptr,*Address);
@@ -40,7 +43,7 @@ static void DumpRingBody(const FString& Name)
                 for (int32 I=0;I<Section.SoftVertices.Num();++I) {
                     const auto& V=Section.SoftVertices[I];
                     const auto& P=V.Position;
-                    if (Part[0]=='F' && P.Z>166.f) continue;
+                    if (Part[0]=='F' && !FullFace && P.Z>166.f) continue;
                     Out.Appendf(TEXT("V\t%u\t%.5f\t%.5f\t%.5f\t%.6f\t%.6f"),
                         Section.BaseVertexIndex+uint32(I),P.X,P.Y,P.Z,V.UVs[0].X,V.UVs[0].Y);
                     for (int32 K=0;K<MAX_TOTAL_INFLUENCES;++K) {
@@ -52,7 +55,7 @@ static void DumpRingBody(const FString& Name)
                     Out+=TEXT("\n");
                 }
             }
-            if (Part[0]=='B') for (int32 I=0;I+2<Lod.IndexBuffer.Num();I+=3) {
+            if (Part[0]=='B'||FullFace) for (int32 I=0;I+2<Lod.IndexBuffer.Num();I+=3) {
                 Out.Appendf(TEXT("T\t%u\t%u\t%u\n"),Lod.IndexBuffer[I],Lod.IndexBuffer[I+1],Lod.IndexBuffer[I+2]);
             }
         }

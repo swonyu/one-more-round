@@ -10,6 +10,7 @@ public class OneMoreRound : ModuleRules
             "Core", "CoreUObject", "Engine", "InputCore", "ProceduralMeshComponent",
             "RHI", "RenderCore", "Slate", "SlateCore", "AudioMixer", "HairStrandsCore", "RigLogicModule", "RigLogicLib", "AnimGraphRuntime"
         });
+        PrivateDependencyModuleNames.Add("Renderer");
         if (target.Type == TargetType.Editor)
             PrivateDependencyModuleNames.AddRange(new[] {
                 "MeshDescription", "StaticMeshDescription", "SkeletalMeshDescription",

@@ -37,7 +37,7 @@ Menu Game::menu()const{
         else if(bout.winner==0){row("COLLECT PURSE",cash(contract().purse));}
         else{row("TRY AGAIN");row(day()==5?"ACCEPT THE RESULT":"TAKE SHOW MONEY",cash(contract().purse/4));}
         break;
-    case Page::Receipt:row(career.completed?"THE NEXT MORNING":"NEXT DAY");break;
+    case Page::Receipt:row(career.completed?"SEE THE ENDING":"NEXT DAY");break;
     case Page::Epilogue:row("CREDITS");row("MAIN MENU");break;
     case Page::Exhibition:row("OPPONENT",athletes[exFoe].name);row("VENUE",venueLabel(Venue(exVenue)));
         row("RULES",trainingMode?"Free practice":"Three rounds");row("START");row("BACK");break;

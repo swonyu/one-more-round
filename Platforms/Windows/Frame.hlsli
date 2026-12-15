@@ -5,7 +5,7 @@ cbuffer Frame : register(b0)
     float4 Eye;             // w = near plane
     float4 Ahead;           // w = tan(vertical FOV / 2)
     float4 Across;          // w = tan(horizontal FOV / 2)
-    float4 Rise;            // w = venue
+    float4 Rise;            // w = venue (0..3) plus 4 for the exterior
     float4 Key;             // w = maximum height of shadow casters
     float4 KeyLight;        // w = number of live practical lights
     float4 Ambient;         // w = quality

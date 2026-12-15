@@ -57,6 +57,107 @@ if(kind >= 19.5) {
     rough=lerp(rough,relief.b,(kind==14?.46:.37)*strength);
     if(kind==14)rough=.395+(relief.b-.47)*.44;
     micro = (relief.rg-.5)*1.65*strength;
+
+    // Harbor.cpp and MaterialAddress.h use east, north and height in metres.
+    // Only the street sets this primitive flag. Never weather a venue or kit.
+    [branch] if (HarborExposure > .5 && (kind==1 || kind==2 || kind==3 || kind==5 || kind==12 || kind==18)) {
+        float3 site = SiteCM.yxz * .01;
+        bool asphalt = kind==2;
+        bool walk = (kind==1 || kind==5) && site.z > -.025 && site.z < .006;
+        bool paving = asphalt || walk;
+
+        // Reuse two decorrelated scales of the oxidised page's value channel.
+        // Keep their gutters intact and mips stable as the camera moves.
+        float2 yard = paving ? site.xy : Anchor * float2(2.,-2.);
+        float2 longUV = paving ? float2(.053*yard.x+.017*yard.y,.061*yard.y-.018*yard.x)
+                              : yard * float2(.176,.106);
+        float2 shortUV = paving ? float2(.173*yard.x-.132*yard.y,.196*yard.y+.128*yard.x)
+                               : yard * float2(.716,.202);
+        float2 pageOrigin = float2(.75,0.) + 8./4096.;
+        float2 uvA = pageOrigin + frac(longUV + float2(.216,.451)) * (1008./4096.);
+        float2 uvB = pageOrigin + frac(shortUV + float2(.743,.287)) * (1008./4096.);
+        float field = Texture2DSampleLevel(Finish,FinishSampler,uvA,3.).g;
+        float detailField = Texture2DSampleLevel(Finish,FinishSampler,uvB,clamp(level-.6,1.,4.)).g;
+        float low = clamp((field-.5)*10.,-1.75,1.75);
+        float fleck = clamp((detailField-.5)*9.,-1.65,1.65);
+
+        [branch] if (paving) {
+            // Signed distances to the actual curb lines in Builder::street.
+            // Include the fish arcade at x=-18, which starts north of the junction.
+            float2 p = site.xy;
+            float arcade = max(abs(p.x+18.)-3.2,3.9-p.y);
+            float ns = min(abs(p.x)-3.45,min(abs(abs(p.x)-40.)-3.,arcade));
+            float ew = min(abs(p.y)-3.9,min(abs(p.y-26.5)-2.8,abs(p.y+26.65)-2.85));
+            float curb = min(ns,ew);
+            float runoff = 1.-smoothstep(.055,.68,abs(curb+.155+.075*fleck));
+            float gutter = min(min(abs(p.y-6.85),abs(p.y-19.08)),min(abs(p.y-32.51),abs(p.y-41.59)));
+            runoff = max(runoff,(1.-smoothstep(.08,.47,gutter))*(1.-smoothstep(2.93,3.35,abs(p.x+18.))));
+
+            // Tyres raise two broken dry ribbons in each lane. Attenuate them
+            // through intersections and under the market's narrower awnings.
+            float halfLane = ns < ew ? (abs(p.x)<4. ? 1.72 : 1.54) : (abs(p.y)<4. ? 1.92 : 1.41);
+            float band = abs(abs(curb + halfLane + .083*low + .032*fleck) - .72);
+            float traffic = (1.-smoothstep(.07,.49,band))*smoothstep(-1.93,.14,max(ns,ew));
+            traffic *= lerp(.54,1.,smoothstep(-.15,.68,arcade));
+            float mineral = clamp((textile.g-.5)*8.,-.55,.55);
+            float heightNoise = .63*low + .41*fleck - .37*mineral;
+            float depth = heightNoise + .48*runoff - .57*traffic;
+            float damp = smoothstep(-.58,.53,depth);
+            float pool = smoothstep(.67,.89,depth);
+
+            if (asphalt) {
+                // The authored fans share the road UVs. Their polish rises from
+                // .66 at the rim to .91 in the bowl. Road and paint stop at .49.
+                float fan = smoothstep(.53,.64,polish);
+                float bowl = saturate((polish-.66)*4.);
+                float fill = smoothstep(.035,.295,bowl + bowl*(.31*fleck-.45*mineral));
+                float3 bed = float3(.0846415,.0869013,.0915184) * tint*tint;
+                base = lerp(base,bed,fan*(1.-smoothstep(.0,.72,bowl)));
+                glow *= 1.-fan;
+                pool = max(pool,fill);
+                damp = max(damp,fill);
+                float paint = smoothstep(.47,.64,Pigment.r);
+                float chip = smoothstep(.18,.54,-mineral+.10*fleck);
+                base = lerp(base,bed,paint*chip*.62);
+                float dryStone = 1.10 + .18*traffic - .14*runoff + .11*fleck + .13*mineral;
+                base *= float3(1.075,1.016,.938) * dryStone * lerp(1.,.56,damp) * lerp(1.,.73,pool);
+                float coarse = .589 + .46*(relief.b-.745) + .046*traffic - .034*fleck;
+                rough = lerp(lerp(coarse,.318+.055*mineral,damp),.112+.014*fleck,pool);
+                micro *= lerp(1.18,.075,pool) * (1.-.22*damp);
+            } else {
+                // Preserve crosswalk contrast and the raised ochre guide.
+                float marking = smoothstep(.61,.73,Pigment.r);
+                float slab = saturate((polish-.25)*3.25);
+                damp *= (.66+.28*slab)*(1.-.44*marking);
+                pool *= .56*(1.-.69*marking);
+                float lime = smoothstep(.61,1.33,-low+.38*fleck);
+                base *= float3(1.02,.983,.904) * (.953+.096*fleck+.107*lime-.135*runoff);
+                base *= 1.-.376*damp-.116*pool;
+                rough = lerp(rough+.041-.066*slab,.339,damp);
+                rough = lerp(rough,.167,pool);
+                micro *= 1.09-.63*pool;
+            }
+            ao = lerp(ao,1.,pool*.82);
+        } else {
+            // Capillary damp darkens the base. An uneven pale salt line and
+            // long streaks follow the grain on weathered boards and masonry.
+            float tide = site.z-.17*low-.077*fleck;
+            float wick = 1.-smoothstep(.07,.63,tide);
+            float crown = 1.-smoothstep(.04,.25,abs(tide-.49));
+            float streak = smoothstep(.03,1.25,low*.72+fleck*.57);
+            float salt = saturate(.68*crown+.47*streak)*smoothstep(-.25,.41,fleck+.21);
+            float wood = kind==12 ? 1. : 0.;
+            float grain = clamp((textile.g-.5)*3.2,-.76,.86);
+            float patina = .073*low+.089*fleck;
+            base *= (1.+patina+.11*wood)*(1.-wick*.31);
+            float3 deposit = float3(.37,.315,.235)*(.76+.45*grain);
+            base = lerp(base,deposit,salt*lerp(.16,.24,wood));
+            rough = lerp(rough,.47+.093*grain+.08*streak,.62*wood);
+            rough = lerp(rough,.24+.052*fleck,wick*(.43+.45*wood));
+            rough += .07*salt;
+            micro *= 1.-wick*(.19+.37*wood);
+        }
+    }
 }
 float3 albedo = min(base,.91);
 GlossValue=clamp(rough,.09,.98);

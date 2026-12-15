@@ -28,17 +28,24 @@ void Press::bill(Game& g){
         portrait(*this,entry.opponent,x,395,119);
         type(upper(a.name),261,411,39,F::Condensed,chalk,.5f,0,440);
         type(a.style,261,476,19,F::Body,ash,0,0,438);
-        desc(*this,g,a.trait,x,557,584,19);
+        const char* scouting=entry.opponent==8?
+            "Kuroda retires tonight, win or lose. You’re first reserve. Watch his long reach and save power for his guard.":a.trait;
+        desc(*this,g,scouting,x,548,584,19);
         type("WINNER’S PURSE",x,685,19,F::Condensed,ash,1.1f);
         type(cash(entry.purse),700,681,26,F::Condensed,ice,.45f,1);
-        if(c.classes()<2)type(c.classes()?"One class left today":"Two classes left today",x,734,17,F::Body,brass);
+        if(c.classes()<2)type(c.classes()?"Taking this fight skips one class":"Taking this fight skips both classes",
+                              x,734,cap(g,17),F::Body,brass,0,0,584);
         choices(g,115,795,589,65);
         return;
     }
     bool won=c.night>0&&(c.record&(1<<(c.night-1)));
     corner(*this,"NIGHT "+two(c.night),"TIDEWAY GYM");
     type(upper(entry.chapter),104,171,72,F::Display,chalk,-1.f,0,679);
-    desc(*this,g,won?entry.victoryLine:entry.lossLine,x,301,658,21);
+    const bool onPoints=c.completed&&won&&!g.bout.knockout;
+    const char* reaction=onPoints?
+        "They read my name out twice. Ren was already leaning through the ropes, asking Aya if she’d kept the scorecards.":
+        won?entry.victoryLine:entry.lossLine;
+    desc(*this,g,reaction,x,301,658,21);
     const Text rows[]={"Class fees",won?"Winner’s purse":"Show money","Fight bonus"};
     const int amount[]={g.lastFee,c.lastPay,c.lastBonus};
     for(int i=0;i<3;++i){

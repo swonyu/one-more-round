@@ -3198,3 +3198,5 @@ void drawActor(Mesh& out,const Pose& p,Skeleton* result) {
 }
 
 } // namespace siraj
+
+#include "Oki.inl"

@@ -229,10 +229,14 @@ void FRoundSession::Quality(){
     CVar(TEXT("r.Lumen.DiffuseIndirect.Allow"),RT?1:0);
     CVar(TEXT("r.ShadowQuality"),Q==0?2:Q==1?3:5);
     CVar(TEXT("r.VolumetricFog"),Q>=2?1:0);
-    CVar(TEXT("r.ScreenPercentage"),Q==0?64:Q==1?78:Q==2?90:86);
+    CVar(TEXT("r.ScreenPercentage"),Q==0?64:Q==1?78:100);
+    CVar(TEXT("r.HairStrands.Visibility.MSAA.SamplePerPixel"),Q>=2?4:2);
+    CVar(TEXT("r.HairStrands.Visibility.Compute.SamplePerPixel"),Q>=2?4:1);
     CVar(TEXT("r.DepthOfFieldQuality"),Q>0?2:0);
     CVar(TEXT("r.BloomQuality"),Q>1?5:3);
-    CVar(TEXT("t.MaxFPS"),120);
+    // Reviews use fixed game time. Throttle the offscreen renderer without
+    // forcing the shipping player to inherit the capture frame limit.
+    CVar(TEXT("t.MaxFPS"),IsCheck?28:120);
     auto& PP=Lens->GetCameraComponent()->PostProcessSettings;
     PP.bOverride_DynamicGlobalIlluminationMethod=true;
     PP.DynamicGlobalIlluminationMethod=RT?EDynamicGlobalIlluminationMethod::Lumen:EDynamicGlobalIlluminationMethod::None;
@@ -248,6 +252,11 @@ void FRoundSession::RenderSet(){
     if(Version!=Story.worldVersion){
         Version=Story.worldVersion;
         Transfer(Stage,Story.hall.fixed,Strip,Horizon);
+        // Custom primitive slot zero selects the street weather. Moving
+        // vehicle contact patches in People share the road's surface response.
+        const float Exposure = Story.outside ? 1.f : 0.f;
+        Stage->SetCustomPrimitiveDataFloat(0,Exposure);
+        People->SetCustomPrimitiveDataFloat(0,Exposure);
         if(!Story.worldLive)People->ClearAllMeshSections();
         Lights();
         UE_LOG(LogTideway,Display,TEXT("OMR world %d venue %d fixed %d triangles lamps %d"),Version,int(Story.hall.venue),int(Story.hall.fixed.idx.size()/3),Lamps.Num());

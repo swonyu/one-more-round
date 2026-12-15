@@ -11,6 +11,7 @@ cbuffer Cast : register(b1) { float4 Map; };
 
 #define Texture2DSampleLevel(texture,unused,uv,level) texture.SampleLevel(Textile,uv,level)
 float3 surface(float2 Anchor, float2 PageData, float2 Tags, float3 Pigment, float CamRange,
+               float3 SiteCM, float HarborExposure,
                out float GlossValue, out float MetalValue, out float3 TangentDetail,
                out float Occluded, out float3 Emission, out float3 Tissue)
 {
@@ -148,6 +149,7 @@ SurfaceOutput ScenePS(Sample p)
     float rough, metal, cavity;
     float3 detail, emission, tissue;
     float3 albedo = surface(p.uv,p.page,p.tag,p.pigment,100*dist,
+                            p.world.yxz*100., step(4.,Rise.w),
                             rough,metal,detail,cavity,emission,tissue);
     tissue *= skin;
     if (kind == 14) {
@@ -199,7 +201,14 @@ SurfaceOutput ScenePS(Sample p)
     result.hdr = float4(clamp(color,0,48),1);
     float reflection = metal*.64 + (kind==12 ? .062 : 0);
     if (kind==8 || kind==16) reflection = .74;
-    result.normal = float4(face*.5+.5,reflection);
+    float3 reflectedNormal = face;
+    if (Rise.w>=4. && (kind==2 || ((kind==1 || kind==5) && p.world.z>-.025 && p.world.z<.006))) {
+        // Dispatch the existing SSR pass only for smooth wet patches.
+        float wet = 1.-smoothstep(.145,.284,rough);
+        reflection = max(reflection,.58*wet);
+        reflectedNormal = safeUnit(lerp(face,n,.52*wet));
+    }
+    result.normal = float4(reflectedNormal*.5+.5,reflection);
     return result;
 }
 
@@ -208,6 +217,6 @@ float4 SkyPS(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float3 d = normalize(worldRay(uv));
     float3 sky = lerp(Fog.rgb*1.31,Ambient.rgb*.60,smoothstep(-.03,.66,d.z));
     float sun = pow(saturate(dot(d,Key.xyz)),48);
-    sky += KeyLight.rgb * sun * (Rise.w < .5 ? .8 : .05);
+    sky += KeyLight.rgb * sun * (fmod(Rise.w,4.) < .5 ? .8 : .05);
     return float4(sky,1);
 }

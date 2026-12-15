@@ -22,7 +22,10 @@ void footer(Press& p,const Game& g,std::string_view name,float x=112){
 void Press::chapter(Game& g){
     if(g.page==Page::Epilogue){
         side(*this,true,732);
-        corner(*this,"THE NEXT MORNING","TIDEWAY GYM");
+        const bool home=g.career.paid();
+        const bool upstairs=!home&&g.finalWin();
+        corner(*this,upstairs?"TWO DAYS LATER":"THE NEXT MORNING",
+               home?"TIDEWAY GYM":upstairs?"ABOVE THE BAKERY":"BAYSIDE STATION");
         type(upper(g.ending()),103,188,76,F::Display,chalk,-.8f,0,691);
         Text line;
         if(g.career.paid()){
@@ -34,7 +37,9 @@ void Press::chapter(Game& g){
         }
         desc(*this,g,line,112,337,635,22);
         rule(*this,112,567,622);
-        type(number(g.career.wins)+" WINS     "+number(g.career.kos)+" KO     "+number(g.career.students)+" CLASSES",112,601,22,F::Condensed,chalk,1.3f,0,613);
+        Text record=number(g.career.wins)+(g.career.wins==1?" WIN     ":" WINS     ")+
+            number(g.career.kos)+" KO     "+number(g.career.students)+(g.career.students==1?" CLASS":" CLASSES");
+        type(record,112,601,22,F::Condensed,chalk,1.3f,0,613);
         envelope(*this,g,112,680,619);
         choices(g,114,794,485,66);
         return;

@@ -12,6 +12,7 @@
 #include "Misc/PackageName.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "MoriLocksRuntime.h"
 
 namespace {
 static const TCHAR* CastPaths[9][9]={
@@ -82,17 +83,37 @@ void Install(FRoundSession& Session,int Id){
         Groom->SetCastShadow(true);
         Groom->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Groom->SetCanEverAffectNavigation(false);
+        Groom->SimulationSettings.bOverrideSettings=true;
+        Groom->SimulationSettings.SolverSettings.bEnableSimulation=false;
         Groom->SetGroomAsset(Asset,Binding,false);
-        Groom->SetEnableSimulation(false);
         Groom->SetStableRasterization(true);
         Groom->SetVisibility(false);
         Groom->RegisterComponent();
+        // Preserve the silhouette of the fine brows in a medium shot.
+        const bool HeroBrow=(Id==0||Id==2)&&Style.StartsWith(TEXT("Eyebrows_"));
+        if(HeroBrow&&Groom->GroomGroupsDesc.Num()==1&&Asset->GetHairGroupsRendering().Num()==1){
+            const auto& Profile=Asset->GetHairGroupsRendering()[0].GeometrySettings;
+            const float Width=Profile.HairWidth_Override?Profile.HairWidth:0.f;
+            const float Target=Id==0?.017f:.015f;
+            if(Width<Target)Groom->SetHairWidth(Target);
+            if(Session.IsCheck)UE_LOG(LogTideway,Display,
+                TEXT("OMR brow %s source %.5f override %d now %.5f forceCards %d"),
+                *Style,Width,int(Groom->GroomGroupsDesc[0].HairWidth_Override),
+                Groom->GroomGroupsDesc[0].HairWidth_Override?Groom->GroomGroupsDesc[0].HairWidth:Width,
+                int(Groom->bUseCards));
+        }
         const FString Prefix=TEXT("MI_WI_")+Style;
         auto* Fibers=ReadAsset<UMaterialInterface>(GroomRoot,Prefix+TEXT("_Hair"));
         auto* Cards=ReadAsset<UMaterialInterface>(GroomRoot,Prefix+TEXT("_Hair_Cards"));
         auto* Brows=ReadAsset<UMaterialInterface>(GroomRoot,Prefix+TEXT("_Facial_Hair"));
         for(int32 Slot=0;Slot<Groom->GetNumMaterials();++Slot){
             auto* Current=Groom->GetMaterial(Slot);
+            if(HeroBrow&&Session.IsCheck){
+                const auto& Slots=Asset->GetHairGroupsMaterials();
+                auto* Raw=Slots.IsValidIndex(Slot)?Slots[Slot].Material.Get():nullptr;
+                UE_LOG(LogTideway,Display,TEXT("OMR brow %s slot %d raw %s resolved %s"),
+                    *Style,Slot,*GetNameSafe(Raw),*GetNameSafe(Current));
+            }
             FString Key=Current?Current->GetName():FString();
             UMaterialInterface* Wanted=Key.Contains(TEXT("Cards"))?Cards:
                 Key.Contains(TEXT("Facial"))?Brows:Key.Contains(TEXT("Helmet"))?nullptr:Fibers;
@@ -116,6 +137,7 @@ void Install(FRoundSession& Session,int Id){
         }
         Person.Hair.Add(Groom);
     }
+    if(Id==0)InstallMoriLocks(Session,Component);
     Session.Story.faces[Id].external=true;
     InstallRingArms(Session,Id,Name);
     if(Id==0)Session.Story.useLeadFace=true;
@@ -186,6 +208,25 @@ void FRoundSession::AnimateFaces(){
             X.Smile=Pose.move==Move::Win?.54f:0.f;
             X.LookDown=i==0&&Scene==Page::Opening?.17f:.004f;
             X.Side=.035f*FMath::Sin(Time*1.23f);
+            // Lift the resting lids for dialogue. Impacts, exertion and blinks
+            // override this expression before the DNA solve on the animation task.
+            static const bool NeutralShelf=FParse::Param(FCommandLine::Get(),TEXT("OMRNeutralShelf"));
+            X.BrowShelfCm=NeutralShelf?0.f:(i==2?.315f:i==0?.26f:0.f)*
+                (1.f-smooth(clamp((Distance-3.6f)/1.2f)));
+            const bool Aya=i==2;
+            const bool Portrait=(i==0||Aya)&&!Exert;
+            const bool Talking=Scene==Page::Morning;
+            const float Open=FMath::Clamp(1.f-X.Blink,0.f,1.f)*(1.f-X.Pain);
+            X.UpperLid=Portrait?(Aya?.17f:.155f)*Open:0.f;
+            X.Widen=Portrait?(Aya?.057f:.055f)*Open:0.f;
+            X.InnerBrow=Portrait?(Aya?.12f:.036f)*Open:0.f;
+            X.LookUp=Portrait&&Talking&&Aya?.10f*Open:0.f;
+            X.RestCheek=Portrait?(Aya?.008f:.018f):.09f;
+            if(Portrait){
+                X.Alert=Aya?0.f:.036f;
+                if(Talking&&Aya)X.LookDown=0.f;
+                if(Talking&&i==0&&Story.morningCast()==2)X.LookDown=.068f;
+            }
             if(IsCheck&&i==0&&(Frames==48||Frames==390||Frames%600==0)){
                 const auto Eye=Person.Mesh->GetSocketLocation(TEXT("FACIAL_L_Eye"));
                 UE_LOG(LogTideway,Display,TEXT("OMR face frame %lld desired %s measured eye %s"),static_cast<long long>(Frames),*Origin.ToString(),*Eye.ToString());

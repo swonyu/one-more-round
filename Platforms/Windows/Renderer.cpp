@@ -114,7 +114,7 @@ Frame lighting(const Game& game, const Passes& passes) {
     f.eye = vector(view.eye, .042f);
     f.ahead = vector(forward, tanY);
     f.across = vector(rightAxis, tanY * game.aspect);
-    f.rise = vector(upAxis, float(game.hall.venue));
+    f.rise = vector(upAxis, float(game.hall.venue) + (game.outside ? 4.f : 0.f));
     float exposure = .93f, available = float(passes.quality);
     V key;
     if (game.outside) {

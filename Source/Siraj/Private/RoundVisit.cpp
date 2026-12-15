@@ -17,6 +17,22 @@ void FRoundSession::Exercise(siraj::Controls& Keys){
     };
     auto Tap=[&](uint32 Value){Keys.pressed|=Value;Keys.held|=Value;};
     const int Frame=QAFrame++;
+    if(Scenario==TEXT("FirstLight")){
+        // Hands off during the dialogue. This review captures the same line
+        // durations, ambient mix and control handoffs as the playable story.
+        Keys.pad=true;Keys.playStation=true;
+        if(Frame==88)Tap(Accept);
+        if(Story.page==Page::Gym&&Story.age>1.95f)Tap(Straight);
+        if(Story.page==Page::District){
+            if(QAState==0&&Story.age>1.85f){Tap(Quick2);QAState=1;}
+            if(QAState==1&&Story.street.near==Place::Noodles&&!Story.street.assisted){
+                if(++QAWait==48){Tap(Use);QAWait=0;QAState=2;}
+            }
+        }
+        if(Story.page==Page::Visit&&Story.age>3.2f)Story.leave=true;
+        if(Frame>4200){UE_LOG(LogTideway,Error,TEXT("FirstLight failed to reach Night Noodles"));Story.leave=true;}
+        return;
+    }
     if(Scenario==TEXT("Dailies")||Scenario==TEXT("Riverside")){
         Keys.pad=true;Keys.playStation=true;
         if(Frame==1){

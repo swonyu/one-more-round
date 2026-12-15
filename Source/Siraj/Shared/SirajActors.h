@@ -1,6 +1,7 @@
 #pragma once
 #include "SirajMesh.h"
 namespace siraj {
+void drawOki(Mesh& out,V counterOrigin,V front,float time,V eyeOrCustomer,bool engaged,int detail);
 enum class Kind : uint8_t { Fighter, Spectator };
 enum class Move : uint8_t { Rest, Walk, Run, Guard, Jab, Cross, Hook, Kick, Heavy,
     Evade, Hit, Stagger, Down, Win, Intro, Taunt, Sit, Coach, Breathe, Spectate, Cheer };

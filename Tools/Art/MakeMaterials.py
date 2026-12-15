@@ -48,6 +48,9 @@ def material(name,skin):
     wire(cam,dist,'A')
     wire(world,dist,'B')
     data['CamRange']=dist
+    data['SiteCM']=world
+    data['HarborExposure']=node('ScalarParameter',-1230,308,parameter_name='HarborExposure',
+                                default_value=0.0,use_custom_primitive_data=True,primitive_data_index=0)
     for j,(n,tex) in enumerate(textures.items()):
         sample=u.MaterialSamplerType.SAMPLERTYPE_COLOR if n=='Faces' else u.MaterialSamplerType.SAMPLERTYPE_MASKS
         data[n]=node('TextureObjectParameter',-1230,420+j*265,parameter_name=n,texture=tex,sampler_type=sample)
