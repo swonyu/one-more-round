@@ -82,7 +82,7 @@ const char* keyFor(uint32_t b,bool pad,bool ps) {
     switch(b){
         case LightHit:return "J";case Straight:return "K";case Hook:return "I";case RoundKick:return "L";
         case Finish:return "U";case Cover:case Dash:return "SHIFT";case Slip:return "SPACE";case Accept:return "ENTER";
-        case Use:return "E";case ReturnTo:case PauseGame:return "ESC";case TabNext:return "TAB";case ViewHelp:return "H";
+        case Use:return "E";case ReturnTo:return "ESC";case PauseGame:return "P";case TabNext:return "TAB";case ViewHelp:return "H";
         case North:return "W";case South:return "S";case West:return "A";case East:return "D";default:return "";
     }
 }

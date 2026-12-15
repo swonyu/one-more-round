@@ -1,7 +1,7 @@
 // Generated from each local MetaHuman assembly.
     {TEXT("Daigo"),TEXT("Beard_S_Stubble"),TEXT("Eyebrows_M_Thick"),TEXT("Eyelashes_S_Sparse"),TEXT("Hair_S_Messy"),TEXT("Mustache_L_Stubble")},
     {TEXT("Ren"),TEXT("Eyebrows_M_Slit"),TEXT("Eyelashes_S_Sparse"),TEXT("Hair_S_SweptUp")},
-    {TEXT("Aya")},
+    {TEXT("Aya"),TEXT("Eyebrows_M_SlightArch"),TEXT("Eyelashes_L_SlightCurl"),TEXT("Hair_S_Updo")},
     {TEXT("Sota")},
     {TEXT("Isao")},
     {TEXT("Shun")},

@@ -60,6 +60,7 @@ public:
     void title(Game& game);
     void front(Game& game);
     void chapter(Game& game);
+    void film(Game& game);
     void gym(Game& game);
     void district(Game& game);
     void coach(Game& game);

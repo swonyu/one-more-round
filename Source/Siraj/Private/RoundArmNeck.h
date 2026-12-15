@@ -15,7 +15,7 @@ struct FRingNeck
     bool Active=false;
 
     void Read(const siraj::Skeleton& Pose,float Scale,const FTransform& Face,bool FacingY,bool Bound) {
-        static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("OMRNativeNeck"));
+        static const bool Enabled=!FParse::Param(FCommandLine::Get(),TEXT("OMRDisableNativeNeck"));
         Active=false;
         if(!Bound||!Enabled||Scale<.1f) return;
         auto Point=[](siraj::V P){return FVector(P.y,P.x,P.z);};

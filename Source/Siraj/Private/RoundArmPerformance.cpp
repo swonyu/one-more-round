@@ -241,7 +241,7 @@ void URoundArmPerformance::DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy) {
 
 void InstallRingArms(FRoundSession& Session,int32 Id,const FString& Name)
 {
-    if(!FParse::Param(FCommandLine::Get(),TEXT("OMRNativeArms")) || FParse::Param(FCommandLine::Get(),TEXT("OMRProceduralArms"))) return;
+    if(FParse::Param(FCommandLine::Get(),TEXT("OMRProceduralArms"))) return;
     const FString Key=TEXT("SKM_")+Name+TEXT("_RingArms");
     const FString Path=TEXT("/Game/MetaHumans")/Name/TEXT("Body")/Key;
     if(!FPackageName::DoesPackageExist(Path)) return;

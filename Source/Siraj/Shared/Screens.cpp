@@ -18,7 +18,8 @@ void Press::frame(Game& g,int width,int height){
         if(g.saveFailed||g.savedTime>0){
             const bool bad=g.saveFailed;
             float a=bad?1:clamp(g.savedTime*3);
-            float y=g.page==Page::Gym||g.page==Page::District||g.page==Page::Ring||g.page==Page::Break?228.f:64.f;
+            float y=g.page==Page::Gym||g.page==Page::District||g.page==Page::Ring||g.page==Page::Break?228.f:
+                g.page==Page::Chart?924.f:g.inDialogue()?116.f:64.f;
             const Text message=bad?"SAVE FAILED   IN MEMORY ONLY":"SAVED";
             float w=measure(message,F::Condensed,15,2);
             rect(1810-w-43,y-8,w+58,33,black.fade(.86f*a));
@@ -73,6 +74,8 @@ void Press::front(Game& g){
     type(quit?"ALREADY?":"OVER?",104,357,100,F::Display,red,-1.9f);
     Text prompt=quit?(g.saveFailed?"Your latest progress could not be saved. Quit anyway?":"Close One More Round and return to the desktop?"):
         "Starting a new career will replace your saved progress from day "+number(g.day()+1)+".";
+    if(!quit&&g.saveFailed&&!g.career.has)
+        prompt="Saving is unavailable. Start a new career? Any damaged files will be kept for recovery.";
     desc(*this,g,prompt,113,517,580,21);
     choices(g,114,662,548,72);
     back(*this,g,113,970);
@@ -93,7 +96,9 @@ void Press::overlayMenu(Game& g){
         type(g.exhibition?"EXHIBITION":"DAY "+two(g.day()+1)+"    "+upper(g.contract().chapter),110,366,19,F::Body,red,2,0,543);
         choices(g,111,465,509,74);
         back(*this,g,112,974);
-        if(!g.exhibition)type("Your last completed class or fight is saved.",110,887,17,F::Body,ash,0,0,556);
+        if(g.saveFailed)type((g.careerDirty||g.configDirty)?"Save failed. Keep the game open to retry.":"Save unavailable. Check storage before playing.",
+                             110,887,17,F::Body,red,0,0,556);
+        else if(!g.exhibition)type(g.careerDirty?"Saving progress…":"Progress saved at your last checkpoint.",110,887,17,F::Body,ash,0,0,556);
         return;
     }
     if(options){
@@ -111,7 +116,7 @@ void Press::overlayMenu(Game& g){
                 "Set the volume of the crowd, the bell, footwork and impacts.",
                 "For stereo headphones. Position is measured from the camera, including the height and distance of each sound.",
                 "Turn this off for a steady camera during heavy impacts.",
-                "Show the quick controls and timing prompts in fights.",
+                "Show quick controls in the gym, harbor navigation tips and timing prompts in fights.",
                 "Strengthen the backing behind text and status bars.",
                 "Increase the size of dialogue, instructions and the fight clock.",
                 "Feel L2 resist as you guard and R2 tighten when Drive is ready. Requires a compatible DualSense connection. This switch also controls standard gamepad vibration where available.",
@@ -129,6 +134,26 @@ void Press::overlayMenu(Game& g){
     if(guide){
         corner(*this,"HOW TO PLAY",g.padMode?(g.psIcons()?"PLAYSTATION":"CONTROLLER"):"KEYBOARD",111,76);
         const int n=g.guide;
+        if(n==3){
+            type("THE HARBOR",105,153,84,F::Display,chalk,-1,0,925);
+            const char* labels[]={"Explore or open map","Mark a route","Walk there or stop","Run","Tideway Gym","Today's visit","Tonight's fight"};
+            const char* keys[]={"TAB","ENTER","J","SHIFT","1","2","5"};
+            const char* pads[]={"Y","A","X","LB","UP","LEFT","RB"};
+            const char* sony[]={"TRIANGLE","CROSS","SQUARE","L1","UP","LEFT","R1"};
+            for(int i=0;i<7;++i){
+                float y=300+i*71;
+                rule(*this,110,y,732);
+                type(upper(labels[i]),112,y+24,cap(g,21),F::Condensed,chalk,1);
+                type(g.padMode?(g.psIcons()?sony[i]:pads[i]):keys[i],834,y+24,cap(g,19),F::Condensed,red,.9f,1,244);
+            }
+            rule(*this,110,797,732);
+            type("BEFORE THE BELL",1040,316,42,F::Condensed,red,1);
+            float y=desc(*this,g,"One neighbor has a job for you each day. Take the pay or help out for extra focus in tonight’s fight. You still have both classes.",1040,410,662,21);
+            desc(*this,g,"Bay Lookout starts a timed run. Reach four gates on foot for extra stamina. Use the map to stop, or pause the game to rest.",1040,y+32,662,21);
+            choices(g,114,854,478,66,2);
+            back(*this,g,112,974);
+            return;
+        }
         type(n==0?"THE GYM":n==1?"IN THE RING":"THE PORT CROWN",105,153,84,F::Display,chalk,-1,0,925);
         const char* actions[][7]={
             {"Move","Run","Look around","Speak or use","Walk to a station","Pause","Open this guide"},

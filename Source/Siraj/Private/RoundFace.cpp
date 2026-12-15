@@ -8,6 +8,7 @@
 #include "GroomBindingAsset.h"
 #include "GroomAsset.h"
 #include "Math/RotationMatrix.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/PackageName.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -95,7 +96,23 @@ void Install(FRoundSession& Session,int Id){
             FString Key=Current?Current->GetName():FString();
             UMaterialInterface* Wanted=Key.Contains(TEXT("Cards"))?Cards:
                 Key.Contains(TEXT("Facial"))?Brows:Key.Contains(TEXT("Helmet"))?nullptr:Fibers;
-            if(Wanted)Groom->SetMaterial(Slot,Wanted);
+            if(!Wanted)continue;
+            UMaterialInterface* Use=Wanted;
+            // The source wardrobe can fall back to its light-brown material in a
+            // cooked build. Carry each actor's pigment into both cards and strands.
+            static constexpr float Pigment[]={.94f,.965f,.96f,.71f,.93f,.60f,.95f,.91f,.84f};
+            static constexpr float Silver[]={.011f,0,0,.008f,.055f,.015f,.016f,.013f,.44f};
+            bool Scalp=Style.StartsWith(TEXT("Hair_"));
+            if(auto* Dye=UMaterialInstanceDynamic::Create(Wanted,Groom)){
+                Dye->SetScalarParameterValue(TEXT("hairMelanin"),Pigment[Id]);
+                Dye->SetScalarParameterValue(TEXT("HairRoughness"),Scalp?.445f:.485f);
+                Dye->SetScalarParameterValue(TEXT("hairRedness"),Id==5?.17f:.055f);
+                Dye->SetScalarParameterValue(TEXT("WhiteAmount"),Silver[Id]);
+                Dye->SetScalarParameterValue(TEXT("MelaninVariationFine"),.064f);
+                Dye->SetScalarParameterValue(TEXT("MelaninVariationRough"),.083f);
+                Use=Dye;
+            }
+            Groom->SetMaterial(Slot,Use);
         }
         Person.Hair.Add(Groom);
     }
@@ -114,7 +131,12 @@ void FRoundSession::PrepareFaces(){
         Scene==Page::Verdict||Scene==Page::Receipt;
     for(int i=0;i<9;++i){
         if(Faces[i].Attempted)continue;
-        if(i==0||(BoutView?i==Story.bout.fighter[1].actor:i<=3))Install(*this,i);
+        bool Needed=i==0||(BoutView?i==Story.bout.fighter[1].actor:i<=3);
+        if(Scene==Page::Opening)Needed=(i==0&&Story.story!=1)||(i==1&&Story.story==2);
+        if(Scene==Page::Morning)Needed=i==0||i==Story.morningCast();
+        if(Story.outside)Needed=i==0||(i==1&&Story.visit().place==Place::Lookout&&
+            len2(Story.walking-landmark(Place::Lookout).npc)<20.f*20.f);
+        if(Needed)Install(*this,i);
     }
 }
 void FRoundSession::AnimateFaces(){
@@ -157,10 +179,10 @@ void FRoundSession::AnimateFaces(){
             float Blink=FMath::Abs(FMath::Fmod(Time+.63f,3.77f+.107f*i)-2.825f);
             X.Pain=clamp(Pose.impact*1.15f);
             X.Blink=FMath::Max(X.Pain*.96f,smooth(1-Blink/.092f));
-            X.Alert=Exert?.34f:i==0?.13f:.10f;
+            X.Alert=Exert?.31f:i==0?.07f:.042f;
             X.Breath=Exert?.027f+(.055f+.125f*Pose.fatigue)*(.5f+.5f*FMath::Sin(Time*4.51f)):0.f;
-            X.Speech=0;
-            X.Press=Exert?.21f:.095f;
+            X.Speech=Story.speaker()==i?Story.jawWeight():0;
+            X.Press=Exert?.21f:X.Speech>.003f?.008f:.064f;
             X.Smile=Pose.move==Move::Win?.54f:0.f;
             X.LookDown=i==0&&Scene==Page::Opening?.17f:.004f;
             X.Side=.035f*FMath::Sin(Time*1.23f);

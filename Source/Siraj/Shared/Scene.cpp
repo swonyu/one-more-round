@@ -39,8 +39,9 @@ void Game::makeView(){
     const Page active=scenePage();
     float t=sceneTime;
     if(outside){streetView();return;}
-    if(active==Page::Opening || active==Page::Epilogue) {
-        float close=active==Page::Opening?clamp(age/6.f):.26f;
+    if(inDialogue()){camera=shot();return;}
+    if(active==Page::Epilogue) {
+        float close=.26f;
         V origin{-.88f,-5.75f,0};
         float angle=pi-.24f;
         V eye=origin + local({-.99f+.16f*close,1.28f-.23f*close,1.58f+.042f*std::sin(.43f*t)},angle);
@@ -57,15 +58,7 @@ void Game::makeView(){
         camera={eye,target,51.f+close*9};
         return;
     }
-    if(active==Page::Morning){
-        int who=(day()==0||day()==3)?1:day()==1?2:0;
-        V pos=trainee(who);
-        float sign=pos.x>0?1.f:-1.f;
-        V axis={-sign,0,0};
-        V eye=pos+axis*1.40f+V{0,-1.04f+.13f*std::sin(t*.43f),1.63f};
-        camera={eye,pos+V{0,.27f,who==1?1.35f:1.48f},35};
-        return;
-    }
+    // Dialogue uses its own two-shot and reverse angles.
     if(active==Page::Desk||active==Page::Card) {
         if(active==Page::Desk)camera={{4.72f,-6.1f,1.93f},{7.1f,-5.19f,1.15f},45};
         else camera={{-1.16f,-4.91f,1.58f},{.36f,-8.97f,1.33f},45};
@@ -82,8 +75,8 @@ void Game::makeView(){
     V axis=unit((b.pos-a.pos).xy(),{1,0,0});
     V toward=cross(axis,up);
     if(active==Page::Walkout){
-        float k=smooth((age-.12f)/3.22f);
-        V actor=mix(a.pos,b.pos,smooth((age-1.35f)/.72f));
+        float k=smooth((sceneAge()-.12f)/3.22f);
+        V actor=mix(a.pos,b.pos,smooth((sceneAge()-1.35f)/.72f));
         V eye=actor+toward*(1.55f+.81f*k)+axis*(1.13f-2.26f*k)+up*(1.52f+.1f*k);
         camera={eye,actor+up*1.34f,31.f+10*k};return;
     }
@@ -152,7 +145,7 @@ void Game::renderPeople(){
             p.t=f.duration>0?f.phase():f.step;p.lean=dot(f.drift,right(f.angle))*.34f;
             p.flash=f.glow*2.5f;p.speed=f.speed;
             if(p.move==Move::Evade)p.lean=dot(right(p.angle),f.dash);
-            if(active==Page::Walkout){p.time=age;p.move=i==0?Move::Intro:Move::Taunt;p.t=clamp(age/3.6f);}
+            if(active==Page::Walkout){p.time=sceneAge();p.move=i==0?Move::Intro:Move::Taunt;p.t=clamp(sceneAge()/3.6f);}
             if(active==Page::Verdict || active==Page::Receipt){
                 p.t=clamp((active==Page::Receipt?3:age)/std::max(.1f,f.duration));
                 p.time=sceneTime;
@@ -183,8 +176,15 @@ void Game::renderPeople(){
         }
         return;
     }
+    if(inDialogue()){
+        Pose partner;
+        positionCast(hero,partner);
+        if(active==Page::Morning||story!=1)add(hero);
+        if(active==Page::Morning||story==2)add(partner);
+        return;
+    }
     bool classView=active==Page::ClassSelect||active==Page::Grade||active==Page::Lesson;
-    if(active==Page::Opening||active==Page::Epilogue){
+    if(active==Page::Epilogue){
         hero.pos={-.88f,-5.75f,0};hero.angle=pi-.24f;hero.move=Move::Intro;hero.t=.45f+.084f*std::sin(sceneTime*.81f);
     }
     if(classView){
@@ -193,14 +193,13 @@ void Game::renderPeople(){
         hero.move=Move::Coach;hero.t=cycle(sceneTime*.67f);
         if(active==Page::Lesson){hero.fighting=true;hero.move=drill.contact>0?drill.action:Move::Guard;hero.t=clamp(1-drill.contact/.38f);}
     }
-    if(active!=Page::Morning&&active!=Page::Card&&active!=Page::Desk)add(hero);
+    if(active!=Page::Card&&active!=Page::Desk)add(hero);
     for(int i=0;i<3;++i){
         Pose q{};q.pos=trainee(i);q.variant=i+1;q.time=sceneTime+i*3.27f;
         q.detail=len(camera.eye-q.pos)<3.6f?2:1;
         q.angle=yaw(100.f*unit((-q.pos).xy())+V{0,-33,0});
         q.t=cycle(q.time*.53f);
-        if(active==Page::Morning){q.angle=yaw(camera.eye-q.pos);q.move=Move::Coach;}
-        else if(classView&&selectedPupil==i){
+        if(classView&&selectedPupil==i){
             q.angle=yaw(hero.pos-q.pos);q.fighting=active==Page::Lesson;
             q.move=q.fighting?(drill.contact>.08f?Move::Guard:Move::Rest):active==Page::Grade&&drill.stars>1?Move::Taunt:Move::Rest;
         }else if(len(q.pos-hero.pos)<2.1f)q.angle=yaw(hero.pos-q.pos);

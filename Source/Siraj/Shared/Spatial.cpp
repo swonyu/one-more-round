@@ -132,22 +132,20 @@ Room acoustics(Venue venue) {
 struct Listener {
     V eye{}, forward{0,1,0}, side{1,0,0}, vertical{0,0,1};
     Room room = acoustics(Venue::Gym);
-    bool headphones = true;
-    // Read only the colliders the camera and walkers already use. Keep a
-    // small value snapshot so no game pointers survive a scene transition.
-    std::array<Solid,96> fixed{};
-    int objects = 0;
-
-    void survey(const Hall& hall, bool live) {
-        objects = live ? int(std::min(fixed.size(), hall.solids.size())) : 0;
-        if (objects) std::copy_n(hall.solids.begin(),objects,fixed.begin());
-    }
+    bool headphones = true, outside = false;
+    // Borrow the camera colliders for sync only. A street includes hundreds
+    // of objects, so a fixed-size prefix would miss entire blocks.
+    const std::vector<Solid>* solids = nullptr;
 
     bool obscured(V point) const {
+        if (!solids) return false;
         const V ray = point - eye;
-        for (int i = 0; i < objects; ++i) {
-            const auto& box = fixed[i];
+        for (const Solid& box : *solids) {
             const V a = eye - box.center;
+            if (std::abs(a.x) > box.half.x + std::abs(ray.x) ||
+                std::abs(a.y) > box.half.y + std::abs(ray.y)) continue;
+            // The waist-high collision boundary along the quay is an open rail.
+            if (outside && box.half.z < .8f && std::max(box.half.x,box.half.y) > 45.f) continue;
             float enter = 0, leave = 1;
             auto slab = [&](float start, float along, float half) {
                 if (std::abs(along) < .00001f) return std::abs(start) < half;
@@ -249,7 +247,8 @@ struct Path {
     float memory[size]{};
     int cursor = 0;
     V position{};
-    bool positional = false;
+    bool positional = false, openAir = false;
+    float reach = 1;
     Ear left, right;
     Stereo balance{1,1};
     Image images[6]{};
@@ -265,7 +264,7 @@ struct Path {
         const float lateral = clamp(dot(ray, head.side), -1.f, 1.f);
         const float height = clamp(dot(ray, head.vertical), -1.f, 1.f);
         const float behind = std::max(0.f, -dot(ray, head.forward));
-        const float falloff = std::max(0.f, distance - 1.25f);
+        const float falloff = std::max(0.f, distance - 1.25f) / reach;
         const bool blocked = head.obscured(position);
         const float level = (blocked ? .59f : 1.f) / (1.f + falloff * (.14f + .006f * falloff));
         targetCutoff = clamp(.955f / (1.f + .071f * falloff) - .19f * behind, .14f, 1.f);
@@ -274,6 +273,9 @@ struct Path {
         left.set(-lateral, height, behind, level, head.headphones, fresh);
         right.set(lateral, height, behind, level, head.headphones, fresh);
 
+        // Outdoor sounds have no rectangular gym or ring floor to mirror in.
+        openAir = head.outside;
+        if (openAir) return;
         const V p = position;
         const float floorZ = std::abs(p.x) < ringHalf && std::abs(p.y) < ringHalf ? matZ : 0.f;
         images[0].place(head, {-2.f * h.width - p.x,p.y,p.z}, distance, h.walls, fresh);
@@ -285,9 +287,10 @@ struct Path {
                         h.floor * smooth((p.z - floorZ) * 3.f), fresh);
     }
 
-    void start(const Listener& head, V p, bool inWorld, float pan) {
+    void start(const Listener& head, V p, bool inWorld, float pan, float scale = 1.f) {
         cursor = 0;
         position = p;
+        reach = scale;
         positional = inWorld;
         balance = {std::sqrt(1.f - pan), std::sqrt(1.f + pan)};
         left = Ear{};
@@ -309,10 +312,12 @@ struct Path {
             return a + (b - a) * (delay - float(offset));
         };
         Stereo out{left.hear(history), right.hear(history)};
-        Stereo reflected{};
-        for (Image& image : images) reflected += image.reflect(history);
-        out.l += dullLeft.tick(reflected.l, .35f);
-        out.r += dullRight.tick(reflected.r, .35f);
+        if (!openAir) {
+            Stereo reflected{};
+            for (Image& image : images) reflected += image.reflect(history);
+            out.l += dullLeft.tick(reflected.l, .35f);
+            out.r += dullRight.tick(reflected.r, .35f);
+        }
         if (++cursor == 2 * size) cursor = size;
         return out;
     }
@@ -378,8 +383,19 @@ struct Tail {
     }
 };
 
-enum class Detail { Usual, Ferry, Rain, Classmates };
-enum class Footing { Wood, Rubber, Canvas };
+enum class Detail { Usual, Ferry, Rain, Classmates, Street };
+enum class Footing { Wood, Rubber, Canvas, Asphalt, Paving };
+
+Footing streetSurface(V p) {
+    // Flush sidewalks, open lanes and the broad quay in Builder::street.
+    const float x = std::abs(p.x);
+    const bool plaza = p.y >= 42.f || (p.x >= 37.f && p.y >= 29.3f);
+    const bool avenue = x < 3.45f || (x > 37.f && x < 43.f)
+                     || (p.y > 0 && p.x > -21.2f && p.x < -14.8f);
+    const bool cross = std::abs(p.y) < 3.9f || (p.y > 23.7f && p.y < 29.3f)
+                    || (p.y > -29.5f && p.y < -23.8f);
+    return !plaza && (avenue || cross) ? Footing::Asphalt : Footing::Paving;
+}
 
 Footing surfaceAt(V p) {
     if (std::abs(p.x) < 4.14f && std::abs(p.y) < 4.14f && p.z > .3f)
@@ -461,11 +477,19 @@ struct Source {
         } else switch (kind) {
             case Sound::Step:
                 length = .32f;
-                footing = surfaceAt(point);
+                footing = what == Detail::Street ? streetSurface(point) : surfaceAt(point);
                 gap = random.real(.043f, .081f);
                 raspiness = random.real(.14f,.97f);
                 tone = random.real(705, 1140);
-                if (footing == Footing::Wood) {
+                if (footing == Footing::Paving) {
+                    mode(133 * color, .18f, .025f);
+                    mode(282 * color, .104f, .014f);
+                    mode(1236 * color, .071f, .008f);
+                    mode(2569 * color, .039f, .003f);
+                } else if (footing == Footing::Asphalt) {
+                    mode(102 * color, .15f, .019f);
+                    mode(223 * color, .073f, .012f);
+                } else if (footing == Footing::Wood) {
                     mode(114 * color, .21f, .036f);
                     mode(189 * color, .13f, .023f);
                     mode(395 * color, .10f, .014f);
@@ -698,6 +722,10 @@ struct Source {
                     + raspiness * grip * rubber + (soft ? .057f : .036f) * hiss);
                 if (soft && raspiness > .61f)
                     out += .031f * slip * cycleSin(phase,tone * (.73f + .34f * slip));
+                if (footing == Footing::Asphalt)
+                    out += scuff * (.37f * gritNoise + .13f * hiss) * (.51f + raspiness);
+                if (footing == Footing::Paving)
+                    out += (.34f * heel + .63f * toe) * (.53f * hiss + .56f * gritNoise);
                 break;
             }
             case Sound::Glove:
@@ -1475,20 +1503,248 @@ struct Anchor {
     }
 };
 
+// Beds move with the rendered objects on the street clock. Path supplies the
+// same obstruction, head shadow and stereo switch as the foreground cues.
+struct StreetSource {
+    Path path;
+    Rand rng;
+    float level = 0, target = 0;
+
+    void place(const Listener& head, V point, float radius, float scale, float gain = 1.f) {
+        target = gain * smooth((radius - len(point - head.eye)) * (3.f / radius));
+        if (target <= 0) return;
+        if (level == 0) path.start(head,point,true,0,scale);
+        else {
+            path.position = point;
+            path.orient(head,false);
+        }
+    }
+    bool audible() const { return target > 0 || level > 0; }
+    void silence() { level = target = 0; }
+    Stereo send(float sample) {
+        follow(level,target,.00059f);
+        if (target == 0 && level < .0001f) level = 0;
+        return path.render(sample) * level;
+    }
+};
+
+struct RailCar : StreetSource {
+    Band wheels, steel;
+    Pole roll;
+    float motor = 0, shift = 1, axle = 0;
+    RailCar() {
+        wheels.tune(158,106);
+        steel.tune(1750,293);
+    }
+    void update(const Listener& head, float x, float delta, bool moving) {
+        const V bogie{x,-48.71f,5.39f};
+        place(head,bogie,46,2.16f,moving ? 1.f : 0.f);
+        if (!target || delta <= 0 || delta > 1.2f) return;
+        // Two pairs of axles hit joints above the 12.243 metre pier spans.
+        for (float offset : {-6.1f,-4.33f,4.33f,6.1f}) {
+            const float joint = (x + offset) / 12.243f;
+            if (std::floor(joint) != std::floor(joint - delta / 12.243f))
+                axle = rng.real(.7f,1.f);
+        }
+        shift = 1.f - (349.f / 38.92f / 343.f) * unit(bogie - head.eye).x;
+    }
+    Stereo render() {
+        const float air = noise(rng);
+        const float drone = cycleSin(motor,327.f * shift);
+        const float track = wheels.tick(air);
+        const float scrape = steel.tick(air);
+        axle = clean(axle * .99894f);
+        return send(.32f * roll.tick(air,.015f) + .17f * track + .029f * scrape
+                  + .0039f * drone + axle * (.81f * track + .43f * scrape + .048f * air));
+    }
+};
+
+struct HarborTug : StreetSource {
+    Pole wake;
+    float propeller = 0, diesel = 0, low = 0, high = 0, desired = 0, horn = 0;
+    void update(const Listener& head, float x, bool moving) {
+        // Fade before the boat wraps behind the breakwater. The two calls
+        // belong to its mast and can be heard from either end of the quay.
+        place(head,{x,78.446f,4.02f},91,5.6f,moving ? smooth((120.f-std::abs(x))*.05f) : 0.f);
+        const float t = ((x > 0 ? 60.f : -60.f) - x) * (91.4f / 244.f);
+        desired = smooth(t * 3.5f) * smooth((2.27f - t) * 1.65f)
+                + .73f * swell(t,2.68f,2.96f,3.91f);
+    }
+    Stereo render() {
+        const float chop = cycleSin(propeller,11.59f);
+        const float motor = cycleSin(diesel,46.36f + .55f * chop);
+        const float wash = wake.tick(noise(rng),.044f);
+        const float engine = (.022f * motor + .01f * std::sin(2.f * tau * diesel) + .095f * wash)
+                           * (.82f + .22f * chop);
+        const float a = cycleSin(low,110.3f + .35f * chop);
+        const float b = cycleSin(high,164.7f + .47f * chop);
+        const float call = .087f * a + .071f * b + .047f * std::sin(2.f * tau * low)
+                         + .028f * std::sin(2.f * tau * high) + .053f * wash;
+        return send(engine + call * follow(horn,desired,.00069f));
+    }
+};
+
+struct Breaker : StreetSource {
+    Pole water, foam;
+    Mode bubble;
+    int age = 0, duration = 0, next = 0;
+    float size = 0, crest = 0;
+    Stereo render() {
+        if (age >= duration) {
+            age = 0;
+            duration = int(rng.real(1.21f,3.36f) * rate);
+            crest = rng.real(.09f,.26f);
+            size = rng.real(.53f,1.19f);
+        }
+        const float t = float(age++) / duration;
+        const float slap = swell(t,0,crest,.64f);
+        const float draw = swell(t,crest,.61f,1);
+        const float white = noise(rng);
+        const float rush = water.tick(white,.046f);
+        const float spray = foam.tick(white,.37f) - rush;
+        if (next <= 0) {
+            bubble.tune(rng.real(431,1761),rng.real(.003f,.026f),rng.real(.006f,.016f));
+            next = int(rng.real(.012f,.093f) * rate);
+        }
+        next -= 1;
+        return send(.055f * rush + size * (slap * (.34f * rush + .134f * spray + bubble.tick())
+                    + draw * (.1f * rush + .056f * spray)));
+    }
+};
+
+struct Stall : StreetSource {
+    Pole steam, pop;
+    Mode porcelain[3];
+    int until = 0, taps = 0, count = 0;
+    float snap = 0;
+    Stereo render(bool tea) {
+        // A light glass wind bell on the tea awning. Shorter paired ceramic
+        // taps over bubbling broth at the open Night Noodles counter.
+        if (until <= 0) {
+            const float pitch = rng.real(.985f,1.015f);
+            const float strength = rng.real(.48f,.94f);
+            porcelain[0].tune((tea ? 1963 : 821) * pitch,.066f * strength,tea ? .38f : .049f);
+            porcelain[1].tune((tea ? 3417 : 2098) * pitch,.051f * strength,tea ? .24f : .083f);
+            porcelain[2].tune((tea ? 4821 : 3781) * pitch,.037f * strength,.038f);
+            count = 3;
+            until = int(rate * (taps == 0 ? rng.real(.104f,.29f) : rng.real(3.3f,8.74f)));
+            taps ^= 1;
+        }
+        until -= 1;
+        float sound = ringModes(porcelain,count,until);
+        if (!tea) {
+            const float oil = noise(rng);
+            if (rng.real() < .00083f) snap = rng.real(.1f,1.f);
+            snap = clean(snap * .991f);
+            const float hiss = steam.tick(oil,.58f) - pop.tick(oil,.084f);
+            sound += (.046f + .26f * snap) * hiss + .074f * pop.value;
+        }
+        return send(sound);
+    }
+};
+
+struct Waterfront {
+    RailCar cars[5];
+    Breaker waves[3];
+    HarborTug vessel;
+    Stall noodles, tea;
+    float previous = 0;
+    bool live = false;
+
+    Waterfront() {
+        Rand seeds{0x94fbb72u};
+        for (auto& car : cars) {
+            car.rng.s = seeds.next();
+            car.motor = seeds.real();
+        }
+        for (auto& wave : waves) {
+            wave.rng.s = seeds.next();
+            wave.duration = int(seeds.real(1.4f,3.f) * rate);
+            wave.age = seeds.integer(wave.duration);
+            wave.size = seeds.real(.53f,1.19f);
+            wave.crest = seeds.real(.09f,.26f);
+        }
+        noodles.rng.s = seeds.next();
+        noodles.until = int(.71f * rate);
+        tea.rng.s = seeds.next();
+        tea.until = int(1.46f * rate);
+    }
+
+    void silence() {
+        // Muting skips render entirely. Release the envelopes immediately so
+        // bringing the effects fader back in another scene cannot revive them.
+        for (auto& car : cars) { car.silence(); car.axle = 0; }
+        for (auto& wave : waves) wave.silence();
+        vessel.silence();
+        vessel.horn = 0;
+        noodles.silence();
+        tea.silence();
+        noodles.count = tea.count = 0;
+        noodles.snap = 0;
+        live = false;
+    }
+
+    void update(const Listener& head, const Game& game) {
+        if (game.prefs.effects <= 0 || (!head.outside && !live)) return;
+        live = head.outside;
+        if (!live) {
+            for (auto& car : cars) car.target = 0;
+            for (auto& wave : waves) wave.target = 0;
+            noodles.target = tea.target = vessel.target = 0;
+            return;
+        }
+        // Match Harbor.cpp's commuter and tugboat. The district clock holds
+        // under menus, so stop rolling and never schedule a new axle there.
+        const bool moving = game.page == Page::District;
+        const float t = game.street.elapsed;
+        auto cycle = [](float p) { return p - std::floor(p); };
+        const float nose = -133.f + 349.f * cycle(t / 38.92f + .288f);
+        for (int i = 0; i < 5; ++i)
+            cars[i].update(head,nose - i * 16.347f,nose - previous,moving);
+        previous = nose;
+        vessel.update(head,122.f - 244.f * cycle(.727f + t / 91.4f),moving);
+
+        // Three fixed water patches bracket the nearest section of sea wall.
+        // Recycle a slot only beyond its audible radius, never at the listener.
+        const int center = int(std::round(clamp(head.eye.x,-72.f,72.f) / 12.f));
+        for (int n = center - 1; n <= center + 1; ++n)
+            waves[(n + 9) % 3].place(head,{12.f * n,53.65f,-1.81f},18,1.72f);
+        const float open = moving || game.page == Page::Visit ? 1.f : 0.f;
+        noodles.place(head,{-27.4f,6.09f,1.22f},17,1.32f,open);
+        tea.place(head,{-14.48f,14.238f,3.17f},16,1.17f,open);
+    }
+
+    Stereo render() {
+        Stereo scene{};
+        for (auto& car : cars) if (car.audible()) scene += car.render();
+        for (auto& wave : waves) if (wave.audible()) scene += wave.render();
+        if (vessel.audible()) scene += vessel.render();
+        if (noodles.audible()) scene += noodles.render(false);
+        if (tea.audible()) scene += tea.render(true);
+        return scene;
+    }
+};
+
 struct Atmosphere {
     AirChannel left, right;
     Climate now{}, target{};
     Anchor anchors[3]{};
+    Waterfront waterfront;
     float motor = 0, gust = 0, swellPhase = 0;
     Atmosphere() {
         left.start(0x15b82e4u, .92f);
         right.start(0x30cb56du, 1.08f);
     }
 
-    void prepare(const Listener& head, Page page, Venue venue, bool venueLive, float reaction, bool practice) {
+    void prepare(const Listener& head, Page page, Venue venue, bool venueLive, const Game& game) {
         target = {};
         const bool menu = page == Page::Title || page == Page::Overwrite || page == Page::Exhibition;
-        for (int i = 0; i < 3; ++i) anchors[i].update(head,venue,i,!menu);
+        for (int i = 0; i < 3; ++i) anchors[i].update(head,venue,i,!menu && !head.outside);
+        waterfront.update(head,game);
+        if (head.outside) {
+            target.port = game.street.late ? .69f : .9f;
+            return;
+        }
         if (menu) {
             target.port = .87f;
             return;
@@ -1500,10 +1756,10 @@ struct Atmosphere {
             case Venue::Arena: target.crowd = 1.19f; break;
         }
         if (!venueLive) target.crowd = 0;
-        if (practice) target.crowd *= .38f;
+        if (game.bout.practice) target.crowd *= .38f;
         if (page == Page::Receipt) target.crowd *= .45f;
         if (page == Page::Lesson) target.fans *= .63f;
-        target.energy = page == Page::Walkout ? .72f : page == Page::Ring ? clamp(reaction)
+        target.energy = page == Page::Walkout ? .72f : page == Page::Ring ? clamp(game.bout.reaction)
                       : page == Page::Verdict ? .76f : .03f;
     }
 
@@ -1513,6 +1769,7 @@ struct Atmosphere {
         const float hum = .0051f * cycleSin(motor,50.34f) * now.motor;
         Stereo scene{left.render(now,wind) + hum, right.render(now,wind) + hum * .87f};
         for (auto& source : anchors) scene += source.render(now);
+        scene += waterfront.render();
         return scene;
     }
 };
@@ -1566,15 +1823,18 @@ struct Effects {
 
     void setListener(const Game& game, Page page, Venue venue) {
         scene = page;
+        const bool crossing = listener.outside != game.outside;
         listener.aim(game.camera);
         listener.headphones = game.prefs.audio3D != 0;
-        listener.room = acoustics(venue);
-        listener.survey(game.hall,game.worldLive);
+        listener.outside = game.outside;
+        listener.room = game.outside ? Room{0,0,0,0,0,0,.36f,.26f,.087f} : acoustics(venue);
+        if (game.worldLive)
+            listener.solids = game.outside ? &game.street.block.solids : &game.hall.solids;
         for (int i = 0; i < active;) {
             Voice& v = pool[order[i]];
             bool cancelled = v.delay > 0 && v.origin != scene && !v.foreground
                           && !(v.origin == Page::Verdict && scene == Page::Receipt);
-            const bool cut = fightScene(v.origin) != fightScene(scene)
+            const bool cut = crossing || fightScene(v.origin) != fightScene(scene)
                           || (scene == Page::Title && v.origin != Page::Title)
                           || (scene == Page::Ring && v.origin == Page::Verdict);
             if (cut && !v.foreground && !v.fade) v.fade = rate / 10;
@@ -1587,7 +1847,7 @@ struct Effects {
                 active -= 1;
                 std::swap(order[i],order[active]);
             } else {
-                v.path.orient(listener,false);
+                if (v.path.openAir == listener.outside) v.path.orient(listener,false);
                 ++i;
             }
         }
@@ -1626,7 +1886,7 @@ struct Effects {
                    : cue.spatial ? .88f : .76f;
         voice.generator.begin(cue.kind, cue.pos, cue.pitch, seeds.next(), detail);
         voice.path.start(listener,cue.pos,cue.spatial,pan);
-        voice.tail = cue.spatial ? Path::size : 0;
+        voice.tail = cue.spatial ? (listener.outside ? 128 : Path::size) : 0;
         return &voice;
     }
 
@@ -1731,6 +1991,11 @@ struct Effects {
                 start(c,1,.121f);
                 return;
             case Sound::Step:
+                if (listener.outside && c.spatial) {
+                    start(c,1,0,0,Detail::Street);
+                    return;
+                }
+                [[fallthrough]];
             case Sound::Breath:
             case Sound::Cloth:
                 start(c,1);
@@ -1842,7 +2107,7 @@ struct Scheduler {
                 shout = stream.real(6.1f,13.7f) - g.bout.reaction * 2.f;
             }
         }
-        if (effects.bed.target.port > 0 || effects.bed.target.rain > 0) {
+        if (!g.outside && (effects.bed.target.port > 0 || effects.bed.target.rain > 0)) {
             horn -= elapsed;
             if (horn <= 0) {
                 effects.start({Sound::Air,{-6.3f,8.1f,4.4f},.078f,stream.real(.98f,1.02f)},
@@ -1894,7 +2159,7 @@ struct Score::State {
     void update(const Game& g) {
         const Page scene = g.scenePage();
         const bool inFight = ringside::fightScene(scene);
-        const bool suspended = g.paused() && (inFight || scene == Page::Gym || scene == Page::District || scene == Page::Lesson);
+        const bool suspended = g.paused() && (inFight || g.inDialogue() || scene == Page::Gym || scene == Page::District || scene == Page::Lesson);
         const Venue venue = inFight ? g.hall.venue : Venue::Gym;
         focusGoal = suspended ? .23f : 1.f;
         musicLevel.set(g.prefs.music,!begun);
@@ -1902,20 +2167,22 @@ struct Score::State {
         if (!effects.muted && effectLevel.target == 0) {
             effects.active = 0;
             effects.hall.clear();
+            effects.bed.waterfront.silence();
             effects.damp = effects.depth = 0;
         }
         effects.muted = effectLevel.target == 0;
         effects.setListener(g,scene,venue);
-        effects.bed.prepare(effects.listener,scene,venue,inFight,g.bout.reaction,g.bout.practice);
+        effects.bed.prepare(effects.listener,scene,venue,inFight,g);
         score.conduct(ringside::Direction::read(g,scene));
         clock.update(g,scene,suspended,effects);
         const int actor = g.bout.lastImpact;
         const int method = inFight && (actor == 0 || actor == 1)
                          ? g.bout.fighter[actor].lastStrike : -1;
         for (Cue cue : g.cues) {
-            if (cue.kind == Sound::Step && cue.spatial && scene == Page::Gym) {
+            if (cue.kind == Sound::Step && cue.spatial && (scene == Page::Gym || g.outside)) {
                 clock.stride ^= 1;
                 cue.pos += right(g.heading) * (clock.stride ? .096f : -.096f);
+                if (g.outside) cue.volume *= 1.f + .22f * smooth((len(g.velocity) - 2.f) * .4f);
             }
             if (cue.kind == Sound::Step && cue.spatial && scene == Page::Lesson) cue.pos.z = 0.f;
             if (scene == Page::Ring && cue.spatial && (cue.kind == Sound::Grunt || cue.kind == Sound::Air))
@@ -1923,6 +2190,7 @@ struct Score::State {
             else
                 effects.cue(cue,venue == Venue::Gym,method);
         }
+        effects.listener.solids = nullptr;
         begun = true;
     }
 

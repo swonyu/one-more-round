@@ -1,4 +1,5 @@
 #include "Harbor.h"
+#include "Fleet.h"
 #include <cstring>
 #include <queue>
 
@@ -562,7 +563,9 @@ void Builder::puddle(V c,V x,V y){
     // A scalloped edge and mixed roughness break up the asphalt's specular
     // response instead of coating every street in a continuous mirror.
     int lobes=15;
-    Paint pool{dusk?0x34383eU:0x535759U,.018f,.91f,S::Water};
+    // Surface IDs interpolate in the material. Keep the entire fan on
+    // asphalt, with only the moisture and reflected pigment changing.
+    Paint pool{dusk?0x34383eU:0x535759U,.018f,.91f,S::Asphalt};
     Paint edge{0x3d4041,.01f,.66f,S::Asphalt};
     V old=c+x;
     for(int j=1;j<=lobes;j++){
@@ -1510,38 +1513,409 @@ void Builder::baths(){
 void Builder::noodles(){
     Face f=front(Place::Noodles);
     shell(f,10.42f,3.91f,4.483f,oak,1,3,6.649f,2.917f);
-    f.box(0,1.33f,-3.322f,6.469f,2.616f,.231f,teak);
-    for(int j=0;j<8;j++){
-        float x=(j-3.5f)*.734f;
-        f.box(x,2.169f,-3.169f,.551f,.763f,.108f,tint(butter,rng.real(.868f,1.07f)));
-        f.patch(x,2.396f,-3.105f,.334f,.072f,plum);
-        for(int k=0;k<3;k++)f.patch(x,2.203f-.099f*k,-3.1f,.285f,.019f,oak);
+    constexpr Paint enamel{0xf9f2d9,.023f,.49f}, cobalt{0x23476b,.02f,.47f};
+    constexpr Paint steel{0xa2aaac,.025f,.57f,S::Metal}, tile{0xa3b4ab,.035f,.28f,S::Tile};
+    constexpr Paint vermilion{0xb0442a,.02f,.3f}, lacquer{0x592624,0,.44f,S::Wood};
+    constexpr float top=1.088f;
+
+    // The stove and wash station sit on opposite sides of the pass.
+    f.box(0,1.45f,-2.922f,6.61f,2.9f,.18f,teak);
+    f.blend(0,1.842f,-2.827f,6.58f,1.81f,tint(tile,.64f),tile);
+    for(int j=0;j<9;j++){
+        float z=.994f+.2f*j;
+        f.patch(0,z,-2.822f,6.57f,.009f,tint(teal,.8f));
+        for(int k=-8;k<=8;k++)f.patch(.381f*k+.19f*(j%2),z+.1f,-2.821f,.007f,.19f,basalt);
     }
+    f.patch(0,1.294f,-2.819f,6.57f,.061f,teal);
+    for(float s:{-1.f,1.f}){
+        f.box(s*3.315f,1.459f,-1.411f,.104f,2.918f,2.823f,teak);
+        f.box(s*3.241f,1.646f,-1.519f,.052f,1.473f,2.391f,tint(tile,.75f));
+        for(int j=0;j<8;j++)f.box(s*3.19f,1.414f,-.348f-j*.305f,.062f,2.827f,.041f,oak);
+    }
+    f.box(0,.457f,-2.486f,6.4f,.892f,.716f,iron);
+    f.box(0,.938f,-2.463f,6.407f,.076f,.785f,steel);
+    f.box(0,1.032f,-2.786f,6.406f,.134f,.062f,pewter);
+    for(int i=-4;i<=4;i++){
+        float x=i*.696f;
+        f.box(x,.472f,-2.113f,.68f,.799f,.044f,pewter);
+        f.box(x,.775f,-2.071f,.35f,.035f,.064f,steel);
+    }
+
+    // The pavement board and the kitchen use the same prices, in yen.
+    constexpr const char* items[]={"SHOYU","MISO","SHIO","GYOZA","EGG","RICE"};
+    constexpr const char* prices[]={"800","850","780","350","100","150"};
+    auto menuLine=[&](Face line,int i,float scale,Paint text){
+        float w=.073f*float(std::strlen(items[i]));
+        lettering(line.offset((w*.5f-.426f)*scale,0),items[i],w*scale,.094f*scale,text,1.27f);
+        lettering(line.offset(.308f*scale,0),prices[i],.226f*scale,.094f*scale,text,1.27f);
+    };
+    Face board=f.offset(-.114f,2.014f,-2.732f);
+    board.box(0,0,0,2.27f,.879f,.163f,teak);
+    for(int i=0;i<2;i++){
+        Face card=board.offset(i? .546f:-.546f,0,.09f);
+        card.patch(0,0,0,1.043f,.775f,enamel);
+        lettering(card.offset(0,.256f,.005f),i?"SIDES":"RAMEN",.513f,.112f,vermilion,1.45f,.085f);
+        card.patch(0,.157f,.005f,.865f,.013f,vermilion);
+        for(int j=0;j<3;j++)menuLine(card.offset(0,.063f-j*.166f,.006f),3*i+j,1,ink);
+    }
+    f.box(-.114f,2.487f,-2.633f,2.375f,.085f,.332f,oak);
+    f.box(-.114f,2.438f,-2.495f,2.127f,.025f,.05f,light(milk,.62f));
+
+    // The shared tube faces outward. Wind the inside of each vessel toward
+    // its axis so a high camera sees the glazed wall down to the contents.
+    auto insideRim=[&](V rim,float upper,float lower,float depth,int sides,Paint glaze,Paint fill){
+        V floor=rim-up*depth,last=f.u;
+        for(int i=1;i<=sides;i++){
+            float a=tau*(i%sides)/sides;
+            V next=f.u*std::cos(a)+f.n*std::sin(a);
+            m.quad(floor+last*lower,floor+next*lower,rim+next*upper,rim+last*upper,glaze);
+            m.tri(floor,floor+next*lower,floor+last*lower,fill);
+            last=next;
+        }
+    };
+    // Nested porcelain bowls. The lip of each bowl hides the next foot.
+    auto dishes=[&](V base,int count,float radius,Paint glaze){
+        for(int i=0;i<count;i++){
+            V p=base+up*(i*radius*.353f);
+            V rim=p+up*(radius*.80f);
+            m.tube(p,rim,radius*.46f,radius,glaze,12,false);
+            m.tube(rim-up*(radius*.135f),rim,radius*.947f,radius*1.014f,i%2?cobalt:vermilion,12,false);
+            if(i+1==count){
+                m.ring(rim,radius*.956f,radius*.122f,enamel,12);
+                insideRim(rim,radius*.895f,radius*.568f,radius*.484f,12,enamel,tile);
+            }
+        }
+    };
+    auto bottle=[&](V p,float h,Paint body,Paint cap,Paint label){
+        float r=h*.169f;
+        m.tube(p,p+up*(h*.623f),r*.93f,r,body,9,false);
+        m.tube(p+up*(h*.623f),p+up*(h*.793f),r,r*.382f,body,9,false);
+        m.line(p+up*(h*.793f),p+up*(h*.923f),r*.382f,body,8);
+        m.tube(p+up*(h*.914f),p+up*h,r*.47f,r*.47f,cap,8,true);
+        m.tube(p+up*(h*.138f),p+up*(h*.51f),r*.997f,r*1.027f,label,9,false);
+        panel(m,p+up*(h*.339f)+f.n*(r*1.018f),f.u*(r*.27f),up*(h*.131f),cap);
+    };
+    constexpr Paint soy{0x462620,.015f,.57f,S::Glass}, olive{0x425735,.019f,.54f,S::Glass};
+    for(float h:{1.58f,2.114f}){
+        f.box(-2.294f,h-.034f,-2.589f,1.815f,.068f,.455f,oak);
+        f.box(-2.294f,h-.068f,-2.395f,1.718f,.034f,.04f,light(milk,.34f));
+        for(float x:{-3.025f,-1.582f}){
+            m.line(f.at(x,h-.249f,-2.797f),f.at(x,h-.067f,-2.427f),.016f,iron);
+            f.box(x,h-.147f,-2.794f,.038f,.271f,.038f,iron);
+        }
+    }
+    for(int i=0;i<4;i++)dishes(f.at(-2.984f+i*.299f,1.58f,-2.552f),i==1?3:5,.117f,i==2?cobalt:enamel);
+    for(int i=0;i<6;i++)bottle(f.at(-3.06f+i*.148f,2.114f,-2.557f),i%3?.338f:.272f,
+                                i%2?olive:soy,i%3?gold:red,i%3?butter:vermilion);
+    for(int i=0;i<3;i++){
+        V p=f.at(-2.067f+i*.213f,2.114f,-2.544f);
+        m.tube(p,p+up*.232f,.087f,.088f,i==1?teal:enamel,9,true);
+        m.tube(p+up*.232f,p+up*.259f,.091f,.087f,pine,9,true);
+        f.patch(-2.067f+i*.213f,2.23f,-2.452f,.072f,.115f,i==1?butter:plum);
+    }
+    // Deep sink with a swan-neck tap, side drain and a striped towel.
+    f.box(-2.633f,.985f,-2.432f,.846f,.026f,.541f,silver);
+    f.box(-2.633f,1,-2.432f,.774f,.007f,.474f,iron);
+    for(int i=0;i<8;i++)f.box(-2.147f+i*.057f,.982f,-2.423f,.022f,.019f,.48f,zinc);
+    V tap=f.at(-2.624f,.977f,-2.718f);
+    m.line(tap,tap+up*.289f,.023f,silver,8);
+    V end=tap+up*.289f;
+    for(int i=1;i<=8;i++){
+        float a=i*pi/8;
+        V next=tap+up*(.289f+.114f*std::sin(a))+f.n*(.114f*(1-std::cos(a)));
+        m.line(end,next,.022f,silver,7);
+        end=next;
+    }
+    m.tube(end,end-up*.059f,.024f,.029f,steel,8,true);
+    f.box(-2.395f,1.006f,-2.107f,.236f,.054f,.17f,butter);
+    f.box(-2.395f,.878f,-2.036f,.232f,.281f,.038f,butter);
+    for(int i=0;i<2;i++)f.patch(-2.395f,.767f+.026f*i,-2.014f,.231f,.013f,teal);
+
+    // Chopping block, leeks and divided garnish tins.
+    f.box(-1.216f,1.009f,-2.428f,.799f,.066f,.555f,pine);
+    for(int j=0;j<6;j++){
+        V p=f.at(-1.533f,1.052f+.008f*(j%2),-2.566f+j*.039f);
+        m.line(p,p+f.u*.181f,.015f,chalk,5);
+        for(int k=0;k<2;k++)m.line(p+f.u*.181f,p+f.u*(.452f+.054f*(j%3))+f.n*(.046f*(k-.5f)),.012f,
+                                       k?moss:Paint(0x76944b),5);
+    }
+    for(int j=0;j<4;j++){
+        float x=.014f+.262f*j;
+        f.box(x,1.054f,-2.312f,.248f,.156f,.363f,steel);
+        f.box(x,1.129f,-2.312f,.254f,.017f,.372f,silver);
+        f.box(x,1.135f,-2.312f,.216f,.016f,.324f,j==0?moss:j==1?plum:j==2?oak:pine);
+        for(int k=0;k<12;k++){
+            V p=f.at(x+.052f*(k%3-1),1.145f,-2.422f+.069f*(k/3));
+            if(j==0)m.ring(p+up*.008f,.019f,.013f,k%3?Paint(0x8ba641):Paint(0xd2dd8e),7);
+            if(j==1)m.line(p-f.n*.036f,p+f.n*.045f+f.u*(.04f*std::sin(k))+up*.021f,.01f,
+                          k%2?Paint(0xec7254):vermilion,4);
+            if(j==2)m.ball(p,{.025f,.032f,.022f},k%2?butter:Paint(0xd3985b),7,3);
+            if(j==3)m.box(p,{.034f,.087f,.02f},k%3?Paint(0xd69a47):butter,.41f*std::sin(2.f*k));
+        }
+    }
+    f.box(.45f,1.326f,-2.576f,1.203f,.049f,.432f,steel);
+    for(float x:{-.04f,.943f})m.line(f.at(x,1.155f,-2.802f),f.at(x,1.305f,-2.406f),.014f,pewter);
+    for(int i=0;i<5;i++)bottle(f.at(.006f+.152f*i,1.351f,-2.556f),i%2?.198f:.169f,
+                                i%2?soy:olive,i%2?red:ink,i%3?butter:gold);
+    dishes(f.at(.846f,1.351f,-2.532f),3,.095f,enamel);
+
+    // Extraction hood, baffle slats and hanging ladles over the stockpots.
+    f.box(2.206f,2.638f,-2.503f,1.087f,.608f,.583f,pewter);
+    f.box(2.206f,2.108f,-2.436f,1.952f,.214f,.819f,steel);
+    f.box(2.206f,2.29f,-2.544f,1.942f,.152f,.582f,zinc);
+    f.box(2.206f,2.011f,-2.017f,1.967f,.052f,.069f,silver);
+    f.patch(2.206f,2.119f,-2.021f,1.831f,.123f,iron);
+    for(int j=0;j<24;j++)f.slash(1.32f+j*.075f,2.068f,1.351f+j*.075f,2.167f,-2.016f,.024f,pewter);
+    f.box(2.21f,1.972f,-2.103f,1.585f,.039f,.053f,light(milk,.61f));
+    f.box(2.204f,1.38f,-2.778f,1.932f,.677f,.086f,zinc);
+    f.box(2.208f,1.862f,-2.694f,1.905f,.033f,.038f,iron);
+    for(float x:{1.31f,3.102f})f.box(x,1.858f,-2.76f,.035f,.054f,.144f,zinc);
+    for(int j=0;j<5;j++){
+        float x=1.401f+j*.167f;
+        float z=1.576f-.054f*(j%3);
+        m.line(f.at(x,1.866f,-2.657f),f.at(x-.04f,z,-2.616f),.013f,j%2?pine:iron,6);
+        m.line(f.at(x,1.866f,-2.657f),f.at(x,1.872f,-2.705f),.013f,steel,5);
+        if(j==1){
+            f.box(x-.04f,z-.05f,-2.614f,.081f,.129f,.012f,steel);
+            for(int k=-1;k<=1;k++)f.patch(x-.04f+.02f*k,z-.066f,-2.606f,.009f,.058f,iron);
+        }else if(j==4){
+            m.ring(f.at(x-.044f,z-.057f,-2.616f),.071f,.014f,steel,12,f.n);
+            for(int k=-2;k<=2;k++)f.patch(x-.044f+.02f*k,z-.057f,-2.617f,.006f,.137f-.012f*std::abs(k),steel);
+        }else{
+            m.ball(f.at(x-.047f,z-.038f,-2.615f),{.065f,.032f,.071f},steel,9,4);
+            f.disc(x-.047f,z-.038f,-2.581f,.044f,pewter,9);
+        }
+    }
+    f.box(2.223f,1.028f,-2.385f,1.941f,.106f,.762f,iron);
+    auto stockpot=[&](float x,float r,float h,bool covered){
+        V p=f.at(x,1.123f,-2.353f),lip=p+up*h;
+        m.tube(p-up*.042f,p,r*1.048f,r*1.016f,ink,12,true);
+        m.tube(p,lip,r*.954f,r,steel,16,false);
+        m.line(p+up*.024f,p+up*.044f,r*.976f,pewter,16);
+        m.line(lip-up*.025f,lip,r*1.031f,silver,16);
+        m.ring(lip,r,.02f,silver,16);
+        for(float s:{-1.f,1.f}){
+            V handle=lip+f.u*(s*r)-up*.086f;
+            m.line(handle,handle+f.u*(s*.078f),.021f,pewter,6);
+            m.line(handle+f.u*(s*.078f)-f.n*.071f,handle+f.u*(s*.078f)+f.n*.071f,.019f,iron,6);
+        }
+        if(covered){
+            m.tube(lip,lip+up*.053f,r*1.046f,r*.486f,silver,16,true);
+            m.tube(lip+up*.053f,lip+up*.097f,.038f,.056f,ink,10,true);
+        }else{
+            insideRim(lip,r-.01f,r-.012f,.051f,16,pewter,Paint(0xb77738,0,.73f));
+            m.line(lip+f.u*.059f-up*.071f,lip+f.u*.287f+up*.28f,.02f,pine,8);
+        }
+        f.disc(x,1.03f,-1.996f,.035f,ink,10);
+        f.slash(x,1.032f,x+.017f,1.053f,-1.993f,.008f,enamel);
+    };
+    stockpot(1.694f,.222f,.339f,true);
+    stockpot(2.57f,.302f,.471f,false);
+
+    // Eight differently aged boards use the old menu's eight random draws.
+    // This keeps the awning folds and the rest of the neighborhood stable.
     f.box(0,.495f,-.248f,6.494f,.981f,.651f,teak);
     f.box(0,1.033f,-.098f,6.659f,.11f,.811f,pine);
-    for(int j=-3;j<=3;j++){
-        float x=j*.882f;
-        f.box(x,.548f,.089f,.78f,.769f,.086f,tint(oak,.669f+.082f*(j%2)));
-        V q=f.at(x,1.095f,.107f);
-        m.tube(q,q+up*.122f,.067f,.125f,white,10,true);
-        m.tube(q+up*.123f,q+up*.127f,.103f,.103f,tint(orange,.77f),10,true);
-        m.line(q+up*.113f,q+up*.379f+f.u*.104f,.008f,pine,4);
-        m.line(q+up*.113f,q+up*.34f+f.u*.142f,.008f,pine,4);
-        if(std::abs(j)>2){
-            V stool=f.at(x,0,.723f);
-            m.tube(stool,stool+up*.646f,.049f,.044f,iron,7,true);
-            m.tube(stool+up*.603f,stool+up*.709f,.212f,.216f,plum,10,true);
-            solid(stool+up*.34f,{.447f,.447f,.761f});
+    for(int j=0;j<8;j++){
+        float x=(j-3.5f)*.806f;
+        f.box(x,.548f,.089f,.779f,.769f,.086f,tint(oak,rng.real(.78f,1.18f)));
+        for(int k=-2;k<=2;k++)f.patch(x+.147f*k,.545f,.134f,.014f,.766f,teak);
+    }
+    f.box(0,.94f,.124f,6.481f,.077f,.126f,oak);
+    f.box(0,.134f,.126f,6.481f,.104f,.123f,coal);
+    f.box(0,1.019f,.306f,6.633f,.026f,.018f,teak);
+    for(int j=0;j<28;j++){
+        float x=-3.129f+.227f*j+.044f*std::sin(4.3f*j);
+        f.slash(x,1.079f,x+.024f+.023f*(j%5),1.073f+.004f*(j%3),.309f,.004f,j%3?oak:butter);
+    }
+    for(float s:{-1.f,1.f}){
+        V stool=f.at(s*(3*.882f),0,.723f);
+        m.tube(stool,stool+up*.646f,.049f,.044f,iron,9,true);
+        m.tube(stool,stool+up*.056f,.184f,.113f,pewter,14,true);
+        m.tube(stool+up*.603f,stool+up*.709f,.212f,.216f,plum.as(S::Leather),16,true);
+        m.ring(stool+up*.711f,.197f,.004f,tint(butter,.7f),16);
+        m.line(stool+up*.602f,stool+up*.625f,.216f,iron,16);
+        m.ring(stool+up*.249f,.172f,.031f,silver,16);
+        m.line(stool+up*.229f,stool+up*.249f,.187f,pewter,16);
+        for(int j=0;j<3;j++)m.line(stool+up*.239f,stool+up*.239f+compass(tau*j/3)*.175f,.013f,pewter,5);
+        solid(stool+up*.34f,{.447f,.447f,.761f});
+    }
+
+    // Two empty seats, with the chopsticks resting across porcelain bridges.
+    auto setting=[&](float x,Paint glaze){
+        V cup=f.at(x+.209f,top,-.121f);
+        shadow(cup+up*.001f,f.u*.058f,f.n*.05f,pine,.58f);
+        m.tube(cup,cup+up*.102f,.033f,.045f,glaze,12,false);
+        m.line(cup+up*.085f,cup+up*.092f,.0445f,enamel,12);
+        m.ring(cup+up*.102f,.042f,.006f,enamel,12);
+        insideRim(cup+up*.102f,.039f,.037f,.019f,12,enamel,Paint(0x65713e,0,.62f));
+        f.box(x+.029f,top+.003f,.128f,.264f,.006f,.108f,butter);
+        f.box(x-.045f,top+.012f,.128f,.022f,.012f,.061f,glaze);
+        for(float s:{-1.f,1.f}){
+            V tip=f.at(x-.087f,top+.023f,.128f+s*.009f);
+            V heel=f.at(x+.135f,top+.011f,.128f+s*.009f);
+            m.tube(tip,heel,.002f,.005f,oak,6,true);
+            m.tube(mix(tip,heel,.71f),heel,.0045f,.0055f,lacquer,6,true);
         }
+    };
+    setting(-2.64f,cobalt);
+    setting(2.64f,vermilion);
+    auto caddy=[&](float x){
+        f.box(x,top+.014f,-.262f,.483f,.028f,.223f,lacquer);
+        for(float side:{-1.f,1.f}){
+            f.box(x,top+.036f,-.262f+side*.105f,.483f,.049f,.011f,teak);
+            f.box(x+side*.236f,top+.046f,-.262f,.012f,.069f,.21f,teak);
+        }
+        bottle(f.at(x-.15f,top+.028f,-.273f),.231f,soy,red,enamel);
+        bottle(f.at(x-.04f,top+.028f,-.29f),.185f,Paint(0xb47534,0,.6f),ink,butter);
+        V jar=f.at(x+.111f,top+.028f,-.242f);
+        m.tube(jar,jar+up*.093f,.062f,.071f,vermilion,10,true);
+        m.tube(jar+up*.094f,jar+up*.118f,.081f,.033f,ink,10,true);
+        m.tube(jar+up*.117f,jar+up*.141f,.016f,.023f,ink,8,true);
+        m.line(jar+up*.075f,jar+up*.164f+f.u*.107f,.006f,pine,6);
+    };
+    caddy(-1.873f);
+    caddy(1.648f);
+    // An insulated tea server at the end of the counter.
+    V flask=f.at(-1.484f,top,-.246f);
+    shadow(flask+up*.001f,f.u*.123f,f.n*.108f,pine,.66f);
+    m.tube(flask,flask+up*.232f,.087f,.079f,teal,14,true);
+    m.tube(flask+up*.232f,flask+up*.264f,.079f,.049f,silver,14,true);
+    m.tube(flask+up*.262f,flask+up*.298f,.053f,.067f,ink,12,true);
+    m.line(flask+up*.268f,flask+up*.282f-f.u*.111f,.018f,ink,6);
+    for(float z:{.091f,.227f})m.line(flask+up*z+f.u*.068f,flask+up*z+f.u*.139f,.014f,ink,6);
+    m.line(flask+up*.091f+f.u*.139f,flask+up*.227f+f.u*.139f,.014f,ink,6);
+    dishes(f.at(1.102f,top,-.245f),3,.106f,enamel);
+    f.box(2.094f,top+.046f,-.282f,.238f,.092f,.123f,tint(teak,.8f));
+    f.box(2.094f,top+.106f,-.282f,.164f,.091f,.061f,butter);
+    for(int i=0;i<4;i++)f.patch(2.094f,top+.104f+.013f*i,-.25f,.154f,.003f,pine);
+
+    // One bowl on the pass. The cook has a clear reach on either side.
+    V bowl=f.at(-.45f,top,-.24f),soup=bowl+up*.091f;
+    shadow(bowl+up*.001f,f.u*.123f,f.n*.112f,pine,.79f);
+    m.tube(bowl,bowl+up*.014f,.052f,.053f,cobalt,20,true);
+    m.tube(bowl+up*.014f,bowl+up*.064f,.053f,.101f,enamel,20,false);
+    m.tube(bowl+up*.064f,bowl+up*.093f,.101f,.118f,cobalt,20,false);
+    m.tube(bowl+up*.093f,bowl+up*.108f,.118f,.124f,enamel,20,false);
+    m.ring(bowl+up*.108f,.121f,.006f,vermilion,20);
+    insideRim(bowl+up*.108f,.118f,.111f,.017f,20,enamel,Paint(0x98521b,0,.61f));
+    for(int j=0;j<9;j++){
+        auto noodle=[&](int k){
+            float a=2.41f*j+.52f*k;
+            return soup+compass(a)*(.089f-.005f*j+.007f*std::sin(4*a))
+                       +up*(.003f+.002f*std::sin(3*a));
+        };
+        for(int k=0;k<8;k++)m.line(noodle(k),noodle(k+1),.002f,Paint(0xf8ce70),4);
+    }
+    // Chashu, a soft egg, sheets of nori, bamboo shoots and cut scallions.
+    for(int j=0;j<2;j++){
+        V cut=soup+f.u*(.028f+.034f*j)+f.n*(.057f-.042f*j)+up*(.007f+.006f*j);
+        m.tube(cut-up*.009f,cut,.042f,.041f,Paint(0x8c3e21),14,true);
+        m.tube(cut,cut+up*.002f,.037f,.036f,Paint(0xd6875a),14,true);
+        auto seam=[&](int i,float width){
+            float a=.51f*i+j*2.37f;
+            float r=.004f+.00105f*i+.0017f*std::sin(3*a)+width;
+            return cut+up*.0027f+compass(a)*r;
+        };
+        for(int i=0;i<26;i++)m.quad(seam(i,0),seam(i,.004f),seam(i+1,.004f),seam(i+1,0),Paint(0xf1bd91));
+    }
+    V egg=soup-f.u*.048f+f.n*.047f+up*.005f;
+    m.ball(egg,{.038f,.028f,.018f},enamel,14,6,-.66f);
+    m.ball(egg+up*.015f,{.019f,.018f,.008f},Paint(0xff9e19,0,.45f),12,4);
+    for(int j=-1;j<=1;j++){
+        V root=soup-f.n*.055f+f.u*(.044f*j)-up*.009f;
+        V stem=up*(.074f+.011f*(j+1))-f.n*.026f+f.u*(j*.016f);
+        V span=f.u*.025f+f.n*(.009f*j);
+        m.quad(root-span,root+span,root+stem+span,root+stem-span,Paint(0x233526,0,.39f,S::Leaf));
+        for(int k=-1;k<=1;k++)m.line(root+span*(.6f*k),root+span*(.6f*k)+stem,.001f,moss,3);
+    }
+    for(int j=0;j<3;j++){
+        V p=soup-f.u*(.04f+.009f*j)-f.n*.008f+up*.009f;
+        m.line(p,p-f.u*.032f+f.n*.029f,.005f,Paint(0xefbc6d),5);
+    }
+    for(int j=0;j<29;j++){
+        V p=soup+compass(j*2.4f)*(.008f+.0012f*j)+up*(.012f-.0003f*j);
+        m.line(p-up*.004f,p,.00645f,moss,6);
+        m.ring(p,.0048f,.0033f,j%3?Paint(0x73a53c):Paint(0xc2d687),6);
+    }
+
+    // Two consecutive meal stubs on the little lacquer change tray.
+    f.box(.315f,top+.012f,.014f,.337f,.024f,.232f,lacquer);
+    for(float s:{-1.f,1.f}){
+        f.box(.315f,top+.027f,.014f+s*.109f,.333f,.018f,.009f,teak);
+        f.box(.315f+s*.162f,top+.027f,.014f,.009f,.018f,.218f,teak);
+        Face stub=f.offset(.315f+s*.073f,top+.027f,.014f-s*.012f);
+        stub.box(0,0,0,.127f,.006f,.167f,butter);
+        // Rotate a flat sign into the plane of the paper, facing the diner.
+        auto first=m.v.size();
+        stub.patch(0,.051f,.004f,.115f,.042f,vermilion);
+        lettering(stub.offset(0,.051f,.005f),"MEAL",.091f,.026f,enamel);
+        lettering(stub.offset(0,-.008f,.005f),s<0?"17":"18",.068f,.041f,ink);
+        for(int j=-3;j<=3;j++)stub.patch(.016f*j,-.048f,.005f,.01f,.003f,vermilion);
+        for(auto i=first;i<m.v.size();i++){
+            auto& v=m.v[i];
+            V localPoint=v.p-stub.base;
+            v.p=stub.base+f.u*dot(localPoint,f.u)-f.n*localPoint.z+up*dot(localPoint,f.n);
+            v.n=up;
+        }
+    }
+
+    for(float x:{-1.513f,1.368f}){
+        V p=f.at(x,2.343f,-.671f);
+        m.line(p+up*.139f,p+up*.583f,.014f,ink,6);
+        m.tube(p,p+up*.181f,.231f,.058f,teal,14,false);
+        m.line(p-up*.012f,p+up*.014f,.232f,butter,14);
+        m.ball(p-up*.019f,{.084f,.084f,.078f},light(milk,.83f),10,5);
     }
     f.box(0,2.841f,-1.414f,5.108f,.058f,.163f,amber);
     awning(f.offset(0,3.074f),8.91f,1.162f,plum,11);
     plaque(f.offset(0,3.592f,.114f),6.112f,.694f,"NIGHT NOODLES",teak,light(milk,.33f));
     for(float s:{-1.f,1.f}){
-        for(int j=0;j<3;j++)lantern(f.offset(s*(2.814f+j*.59f),2.12f,.689f),.847f,j==1?butter:orange);
+        f.box(s*3.4f,2.656f,.689f,1.688f,.066f,.067f,oak);
+        for(int j=0;j<3;j++){
+            float x=s*(2.814f+j*.59f);
+            m.line(f.at(x,2.538f,.689f),f.at(x,2.91f,.689f),.017f,iron,5);
+            Face shade=f.offset(x,2.12f,.689f);
+            lantern(shade,.847f,j==1?butter:orange);
+            for(int k=-5;k<=5;k++){
+                if(k==0)continue;
+                V rib=shade.base+up*(.038f*k);
+                m.line(rib,rib+up*.004f,.147f,j==1?pine:plum,10);
+            }
+            shade.patch(0,.004f,.153f,.078f,.009f,ink);
+            shade.slash(-.032f,-.004f,-.015f,-.023f,.153f,.009f,ink);
+            shade.slash(.032f,-.004f,.015f,-.023f,.153f,.009f,ink);
+            shade.patch(0,-.025f,.153f,.037f,.009f,ink);
+            for(int k=-1;k<=1;k++)shade.slash(.016f*k,.014f,.016f*k+.005f,.029f,.153f,.005f,ink);
+        }
         solid(f,s*3.393f,2.123f,.698f,1.513f,.621f,.38f);
     }
-    menuBoard(f.offset(-4.247f,0,1.118f),"RAMEN");
+    // A sun-faded gym handbill pinned over an older print on Oki's wall.
+    Face flyer=f.offset(4.132f,1.237f,.023f);
+    flyer.patch(-.038f,-.058f,-.01f,.772f,1.028f,tint(plum,.76f));
+    flyer.blend(0,0,0,.784f,1.037f,tint(butter,.66f),butter);
+    flyer.patch(0,.03f,.004f,.699f,.535f,ink);
+    tide(flyer.offset(0,.03f,.01f),.222f,orange);
+    lettering(flyer.offset(0,.396f,.005f),"TIDEWAY GYM",.67f,.096f,ink,1.36f,.055f);
+    lettering(flyer.offset(0,-.33f,.005f),"BOXING",.588f,.118f,lacquer,1.56f,.095f);
+    lettering(flyer.offset(0,-.45f,.005f),"YOKOHAMA",.396f,.042f,ink);
+    for(float s:{-1.f,1.f}){
+        flyer.disc(s*.343f,.475f,.009f,.014f,iron,8);
+        flyer.slash(s*.359f,.45f,s*.28f,.541f,.012f,.045f,tint(butter,.78f));
+    }
+    for(int j=0;j<6;j++){
+        float x=.051f+.05f*j;
+        m.tri(flyer.at(x,-.523f,.014f),flyer.at(x+.031f,-.523f,.014f),
+              flyer.at(x+.04f,-.486f-.012f*(j%3),.014f),tint(plum,.76f));
+    }
+    Face pavement=f.offset(-4.247f,0,1.118f);
+    pavement.box(0,.503f,0,.621f,1.003f,.27f,oak);
+    pavement.patch(0,.534f,.139f,.54f,.861f,ink);
+    lettering(pavement.offset(0,.851f,.143f),"RAMEN",.397f,.094f,butter,1.26f);
+    pavement.patch(0,.761f,.145f,.433f,.012f,vermilion);
+    for(int i=0;i<6;i++)menuLine(pavement.offset(0,.692f-i*.093f,.145f),i,.527f,i<3?enamel:butter);
+    lettering(pavement.offset(0,.16f,.145f),"YEN",.136f,.043f,gold);
+    solid(pavement,0,.502f,0,.64f,1.01f,.33f);
     lamp(f.at(.12f,2.397f,-.267f),rgb(0xffa75f),7.027f,dusk?4.356f:1.646f);
 }
 
@@ -2804,9 +3178,10 @@ void breeze(Mesh& m,float time,V eye,bool dusk){
 void Harbor::build(bool dusk){
     evening=dusk;
     fixed.clear();solids.clear();lights.clear();
-    fixed.reserve(250000);
+    fixed.reserve(280000);
     solids.reserve(681);lights.reserve(24);
     quay::Builder(*this).build();
+    parkFleet(*this);
 }
 
 void Harbor::animate(Mesh& out,float time,V eye)const{

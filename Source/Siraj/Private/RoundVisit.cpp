@@ -6,6 +6,9 @@ void FRoundSession::Exercise(siraj::Controls& Keys){
 #if !UE_BUILD_SHIPPING
     using namespace siraj;
     auto Shoot=[&](const TCHAR* Name){
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
+        if(Tape.Active())return;
+#endif
         FString Folder=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("RoundReview"));
         IFileManager::Get().MakeDirectory(*Folder,true);
         FString Path=Folder/(FString(Name)+TEXT(".png"));
@@ -14,6 +17,37 @@ void FRoundSession::Exercise(siraj::Controls& Keys){
     };
     auto Tap=[&](uint32 Value){Keys.pressed|=Value;Keys.held|=Value;};
     const int Frame=QAFrame++;
+    if(Scenario==TEXT("Dailies")||Scenario==TEXT("Riverside")){
+        Keys.pad=true;Keys.playStation=true;
+        if(Frame==1){
+            Story.startCareer();
+            if(Scenario==TEXT("Riverside")){Story.enterGym(true);Story.career.classMask=3;Story.enterStreet();}
+        }
+        if(Scenario==TEXT("Riverside")){
+            if(Frame==56)Shoot(TEXT("EveningStreet"));
+            if(Frame==66)Tap(Quick2);
+            if(Frame==108)Shoot(TEXT("EveningRun"));
+            if(Frame>116)Story.leave=true;
+            return;
+        }
+        if(Frame==66)Shoot(TEXT("Letter"));
+        if(Frame==74)Tap(Accept);
+        if(Frame==111)Shoot(TEXT("Ledger"));
+        if(Frame==120)Tap(Accept);
+        if(Frame==172)Shoot(TEXT("Remember"));
+        if(Frame==202)Tap(Accept);
+        if(Frame==250)Shoot(TEXT("Call"));
+        if(Frame==257)Tap(Accept);
+        if(Frame==302)Shoot(TEXT("Reply"));
+        if(Frame==308)Tap(Accept);
+        if(Frame==353)Shoot(TEXT("CurtainUp"));
+        if(Frame==364)Tap(Straight);
+        if(Frame==429)Shoot(TEXT("FishMarket"));
+        if(Frame==436)Tap(Quick2);
+        if(Frame==499)Shoot(TEXT("FishRun"));
+        if(Frame>507)Story.leave=true;
+        return;
+    }
     if(Scenario==TEXT("Harbor")||Scenario==TEXT("Evening")){
         Keys.pad=true;Keys.playStation=true;
         if(Frame==1){

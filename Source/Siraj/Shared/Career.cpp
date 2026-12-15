@@ -34,6 +34,7 @@ void Game::walk(const Controls& input){
     if(input.tap(TabNext|Straight)){enterStreet();return;}
     if(input.tap(Mouse)){
         for(auto& hit:hotspots){
+            if(hit.token==7&&nearby>=0&&hit.rect.has(input.pointerX,input.pointerY)){interact(nearby);return;}
             if(hit.token==6&&hit.rect.has(input.pointerX,input.pointerY)){enterStreet();return;}
             if(hit.token==5&&hit.rect.has(input.pointerX,input.pointerY)){returnPage=page;guide=0;priorSelection=0;switchTo(Page::Guide);sound(Sound::PageTurn);return;}
             if(hit.token>=0&&hit.token<5&&hit.rect.has(input.pointerX,input.pointerY)){
@@ -98,16 +99,19 @@ void Game::walk(const Controls& input){
         walking.y=clamp(walking.y,-8.32f,8.4f);
     }
     float moved=len(walking-prev);
-    stride+=moved/(sprint?2.74f:1.56f);
+    float gait=moved/step;
+    if(gait<len(velocity))velocity=unit(velocity)*gait;
+    bool running=gait>4.6f*.73f;
+    stride+=moved/(running?2.74f:1.56f);
     if(stride>=1)stride-=1;
     stomp+=moved;
-    if(stomp>=(sprint?1.37f:.78f)){stomp=0;emit(Sound::Step,walking,.52f,rng.real(.94f,1.08f));}
+    if(stomp>=(running?1.37f:.78f)){stomp=0;emit(Sound::Step,walking,.52f,rng.real(.94f,1.08f));}
     nearby=-1;float close=1.53f;
     for(int i=0;i<5;++i) {
         float d=len(walking-stations[i]);
         if(d<close){close=d;nearby=i;}
     }
-    if(input.tap(Use|Accept|Mouse)){
+    if(input.tap(Use|Accept)){
         if(nearby<0)notify(padMode?"Move close to a student, the desk or the door.":"Move closer or press 1 to 5 to walk to a station.");
         else interact(nearby);
     }

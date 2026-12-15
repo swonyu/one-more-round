@@ -56,7 +56,7 @@ Menu Game::menu()const{
         row("BUTTON ICONS",prefs.promptStyle==0?"Auto":prefs.promptStyle==1?"PlayStation":"Xbox");
         row("BACK");break;
     }
-    case Page::Guide:row(guide==2?"CLOSE":"NEXT PAGE",std::to_string(guide+1)+" / 3");break;
+    case Page::Guide:row(guide==3?"CLOSE":"NEXT PAGE",std::to_string(guide+1)+" / 4");break;
     case Page::Quit:row("CANCEL");row("QUIT GAME");break;
     case Page::Credits:row("BACK");break;
     default:break;
@@ -67,7 +67,10 @@ void Game::sound(Sound kind,float gain,float pitch){if(cues.size()<72)cues.push_
 void Game::emit(Sound kind,V p,float gain,float pitch){if(cues.size()<72)cues.push_back({kind,p,gain,pitch,true});}
 void Game::notify(std::string text,float duration){notice=std::move(text);toastTime=duration;}
 void Game::switchTo(Page next,int row){
-    prior=page;page=next;age=0;selection=row;menuTween=.15f;hotspots.clear();
+    const bool returning=(page==Page::Pause&&next==pauseHome)
+        ||(page==Page::Guide&&returnPage!=Page::Pause&&next==returnPage);
+    if((next==Page::Pause||next==Page::Guide)&&!paused())frozenAge=age;
+    prior=page;page=next;age=returning?frozenAge:0;selection=row;menuTween=.15f;hotspots.clear();
     if(next==Page::Title){
         if(outside)leaveStreet();
         exhibition=false;trainingMode=false;
@@ -90,12 +93,12 @@ void Game::trigger(int token,int direction){
     if(direction!=0&&page!=Page::Options&&page!=Page::Exhibition&&page!=Page::Guide)return;
     const int d=direction?direction:1;
     auto overlayTo=[&](Page p){returnPage=page;priorSelection=selection;guide=0;switchTo(p);};
-    sound(direction?Sound::Select:Sound::Confirm,.72f);
+    if(page!=Page::Opening&&page!=Page::Morning)sound(direction?Sound::Select:Sound::Confirm,.72f);
     switch(page) {
     case Page::Title:{
         if(career.has && token==0){resumeCareer();break;}
         int id=token-int(career.has);
-        if(id==0){if(career.has)switchTo(Page::Overwrite);else startCareer();}
+        if(id==0){if(career.has||saveFailed)switchTo(Page::Overwrite);else startCareer();}
         if(id==1){exhibition=true;switchTo(Page::Exhibition,3);}
         if(id==2)overlayTo(Page::Guide);
         if(id==3)overlayTo(Page::Options);
@@ -175,8 +178,8 @@ void Game::trigger(int token,int direction){
         break;
     }
     case Page::Guide:
-        if(direction!=0)guide=(guide+d+3)%3;
-        else if(++guide>=3)returnFromOverlay();
+        if(direction!=0)guide=(guide+d+4)%4;
+        else if(++guide>=4)returnFromOverlay();
         break;
     case Page::Credits:returnFromOverlay();break;
     case Page::Quit:if(token==1)leave=true;else returnFromOverlay();break;
@@ -184,6 +187,23 @@ void Game::trigger(int token,int direction){
     }
 }
 void Game::navigate(const Controls& input){
+    if(page==Page::Opening||page==Page::Morning){
+        if(input.tap(Mouse)){
+            for(const auto& target:hotspots)if(target.rect.has(input.pointerX,input.pointerY)){
+                Controls c;
+                c.pressed=target.token==10?PauseGame:target.token==11?LightHit:target.token==13?ReturnTo:Accept;
+                navigate(c);return;
+            }
+        }
+        if(input.tap(PauseGame)){
+            pauseHome=page;returnPage=Page::Pause;switchTo(Page::Pause);sound(Sound::Back);return;
+        }
+        if(input.tap(LightHit)){holdDialogue=!holdDialogue;sound(Sound::Select,.36f);return;}
+        if(!holdDialogue&&age>=shotDuration()&&!input.tap(ReturnTo|Accept|Mouse|Use|Slip)){
+            trigger(0);return;
+        }
+    }
+    if(page==Page::Visit&&input.tap(Mouse)&&age<.34f&&career.visited(day()))return;
     if(page==Page::Chart&&input.tap(TabNext|Straight)){closeMap();return;}
     if(page==Page::Chart&&input.tap(LightHit)&&selection>=0&&selection<int(Place::Count)){
         auto chosen=orderStop(selection);closeMap();markRoute(chosen,true);return;

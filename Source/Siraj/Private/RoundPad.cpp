@@ -42,7 +42,7 @@ bool FRoundPad::Native(siraj::Controls& Keys, const siraj::Game& Story, float Dt
     const bool Live = Fight || Story.page == Page::Lesson;
     RoundPadDetail::FState Pad;
     if (!RoundPadDetail::Read(Device,Pad)) {
-        if (Connected && Story.padMode && Story.playStation && (Home || Live ||
+        if (Connected && Story.padMode && Story.playStation && (Home || Live || Story.inDialogue() ||
             Story.page == Page::Walkout || Story.page == Page::Break)) {
             Keys.pressed |= PauseGame;
         }

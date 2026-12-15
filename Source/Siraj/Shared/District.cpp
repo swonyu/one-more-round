@@ -1,3 +1,4 @@
+#include "District.h"
 #include "RoundGame.h"
 namespace siraj {
 const Stop visits[6]={
@@ -16,7 +17,7 @@ const Stop visits[6]={
      "TEACH HER THE RHYTHM","COVER THE TILL",
      "She's been tapping two beats on the counter all afternoon. She says the third one is a secret.",
      "She's put that mitt on the top shelf. Says you'll be back for it."},
-    {Place::Lookout,"Ren Kanda","Before sunrise",
+    {Place::Lookout,"Ren Kanda","The last boat",
      "You're late, Coach. The ferry crew needs a hand with the crates. Or you can sit with me till the last boat goes out.",
      "STAY WITH REN","WORK THE FERRY",
      "I was scared you'd take my name off the door when I put it on the fight card.",
@@ -63,7 +64,7 @@ void Game::enterStreet(){
     hall.venue=street.late?Venue::Rooftop:Venue::Gym;
     outside=worldLive=true;++worldVersion;
     const auto& gym=landmark(Place::Gym);
-    walking=gym.spawn;viewAngle=heading=yaw(gym.outward);
+    walking=gym.spawn;viewAngle=heading=yaw(unit(V{-.92f,.43f}));
     nearby=waypoint=-1;velocity={};stride=stomp=0;toastTime=0;
     switchTo(Page::District);
     emit(Sound::Rattle,gym.door,.48f);
@@ -156,7 +157,7 @@ void Game::districtSelect(int token){
     closeMap();
     if(token!=0)return;
     if(here==Place::Lookout){
-        street.clearPath();street.race=1;street.clock=0;
+        street.clearPath();street.clearResult();street.race=1;street.clock=0;
         if(markRoute(street.gate(),false)){
             heading=viewAngle=yaw(street.waypoint()-walking);
             sound(Sound::OpeningBell,.55f);
@@ -168,10 +169,15 @@ void Game::districtSelect(int token){
 void Game::stroll(const Controls& input){
     auto& st=street;
     st.elapsed+=step;
+    if(st.resultTime>0&&(st.resultTime-=step)<=0)st.clearResult();
     bool open=input.tap(Straight|TabNext),interactNow=input.tap(Use|Accept);
     if(input.tap(Mouse)){
         for(const auto& target:hotspots)if(target.rect.has(input.pointerX,input.pointerY)){
             open|=target.token==1;interactNow|=target.token==0;
+            if(target.token==2&&st.marked&&!st.timed()){
+                if(st.assisted){st.assisted=false;velocity={};}
+                else markRoute(st.target,true);
+            }
         }
     }
     if(open){
@@ -196,7 +202,7 @@ void Game::stroll(const Controls& input){
         }
     }
     if(st.timed()){
-        st.clock+=step;
+        st.clock+=1.0/120.0;
         if(st.clock>3599.99f){st.race=-1;st.clearPath();notify("Roadwork ended after one hour");}
     }
     if(st.marked){
@@ -235,9 +241,12 @@ void Game::stroll(const Controls& input){
     }
     if(moved<.0001f)velocity={};
     else heading=turn(heading,yaw(walking-before),1-std::exp(-step*15));
-    stride+=moved/(sprint?2.74f:1.56f);stride-=std::floor(stride);
+    float gait=moved/step;
+    if(gait<len(velocity))velocity=unit(velocity)*gait;
+    bool running=gait>4.6f*.73f;
+    stride+=moved/(running?2.74f:1.56f);stride-=std::floor(stride);
     stomp+=moved;
-    if(stomp>=(sprint?1.37f:.78f)){
+    if(stomp>=(running?1.37f:.78f)){
         stomp=0;emit(Sound::Step,walking,.53f,rng.real(.93f,1.07f));
     }
     st.near=Place::Count;
@@ -266,7 +275,9 @@ void Game::stroll(const Controls& input){
                 career.runDays|=1<<day();
                 if(fresh||st.personalBest)checkpoint();
                 sound(Sound::EndBell,.72f);
-                notify(fresh?"Roadwork complete     +8 stamina tonight":st.personalBest?"Personal best":"Roadwork complete",3.2f);
+                st.earnedStamina=fresh;
+                st.resultTime=4.6f;
+                toastTime=0;
             }
         }
         return;

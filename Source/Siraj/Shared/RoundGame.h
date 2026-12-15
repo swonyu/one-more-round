@@ -200,6 +200,17 @@ struct Game {
     void startCareer();
     void resumeCareer();
     void morning();
+    float frozenAge=0;
+    bool holdDialogue=false;
+    int morningCast()const {return day()==0||day()==3?2:day()==1?3:1;}
+    bool inDialogue()const{return scenePage()==Page::Morning||scenePage()==Page::Opening;}
+    float sceneAge()const{return paused()?frozenAge:age;}
+    float shotDuration()const;
+    int speaker()const;
+    const char* subtitle()const;
+    float jawWeight()const;
+    View shot()const;
+    void positionCast(Pose& lead,Pose& partner)const;
     void enterGym(bool reposition);
     void walk(const Controls& input);
     void interact(int station);

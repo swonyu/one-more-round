@@ -126,7 +126,7 @@ void Press::choices(Game& game,float x,float y,float w,float h,int style){
             }else{
                 rect(x,py+h-1,w,1,paper.fade(.14f));
             }
-            float cap=style==2?20.f:26.f;
+            float cap=(style==2?20.f:26.f)*(game.prefs.hud?1.15f:1.f);
             float col=item.detail.empty()?w-50:w*.61f;
             type(item.name,x+17+indent,py+(h-cap)*.5f,cap,Face::Condensed,label,.65f,0,col);
             if(!item.detail.empty()){

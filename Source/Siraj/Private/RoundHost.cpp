@@ -10,6 +10,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Kismet/GameplayStatics.h"
 #include "ImageUtils.h"
+#include "RoundType.h"
 #include "Misc/FileHelper.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -64,6 +65,9 @@ void FRoundSession::Begin(ARoundController* Owner){
 #if !UE_BUILD_SHIPPING
     IsCheck=FParse::Value(FCommandLine::Get(),TEXT("OMRCheck="),Scenario);
 #endif
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
+    if(IsCheck&&FParse::Param(FCommandLine::Get(),TEXT("OMRTape"))&&!Tape.Open())return;
+#endif
     StartTime=FPlatformTime::Seconds();
     TArray<uint8> Buffer;
     if(!OpenData(TEXT("Press.bin"),Buffer)||Buffer.Num()!=int(sizeof(siraj::Fonts))){
@@ -74,9 +78,9 @@ void FRoundSession::Begin(ARoundController* Owner){
     constexpr const TCHAR* Sheets[]={TEXT("Type.png"),TEXT("Daigo.png"),TEXT("Team.png")};
     for(int j=0;j<3;++j){
         if(OpenData(Sheets[j],Buffer)){
-            UTexture2D* Texture=FImageUtils::ImportBufferAsTexture2D(Buffer);
+            UTexture2D* Texture=j==0?RoundType::Create(Buffer):FImageUtils::ImportBufferAsTexture2D(Buffer);
             if(Texture){
-                Texture->Filter=TF_Bilinear;Texture->NeverStream=true;
+                Texture->Filter=j==0?TF_Trilinear:TF_Bilinear;Texture->NeverStream=true;
                 Texture->AddressX=TA_Clamp;Texture->AddressY=TA_Clamp;
                 Texture->SRGB=true;Texture->UpdateResource();
                 Pages[j].Reset(Texture);
@@ -114,8 +118,11 @@ void FRoundSession::Begin(ARoundController* Owner){
     Started=true;
 }
 void FRoundSession::End(){
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
+    Tape.End(Story.leave);
+#endif
     Pad.Reset();
-    if(Started)Save();
+    if(Started)Save(true);
     if(IsValid(Player)){Player->Stop();Player->DestroyComponent();}
     if(Stream.IsValid())Stream->ResetAudio();
     if(IsValid(Lens))Lens->Destroy();
@@ -186,6 +193,9 @@ siraj::Controls FRoundSession::Poll(float Dt){
 }
 void FRoundSession::Update(float Dt){
     if(!Started)return;
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
+    if(!Tape.Ready())return;
+#endif
     int32 W=0,H=0;PC->GetViewportSize(W,H);if(W<2||H<2){Pad.Feedback(Story,false);return;}
     Print.viewport(W,H);Width=W;Height=H;
     const bool Focused=!FSlateApplication::IsInitialized()||FSlateApplication::Get().IsActive();
@@ -193,13 +203,13 @@ void FRoundSession::Update(float Dt){
     if(IsCheck){Input={};Exercise(Input);}
     else if(FSlateApplication::IsInitialized()){
         bool InFocus=Focused;
-        if(Active&&!InFocus&&(Story.page==siraj::Page::Ring||Story.page==siraj::Page::Gym||Story.page==siraj::Page::District||Story.page==siraj::Page::Lesson)){
+        if(Active&&!InFocus&&(Story.page==siraj::Page::Ring||Story.page==siraj::Page::Gym||Story.page==siraj::Page::District||Story.page==siraj::Page::Lesson||Story.inDialogue()||Story.page==siraj::Page::Walkout)){
             Input={};Input.pressed=siraj::PauseGame;
         }
         Active=InFocus;
     }
     auto Prev=Story.page;
-    Story.advance(IsCheck?1.0/60.0:Dt,Input);
+    Story.advance(IsCheck?2.0*siraj::Game::step:Dt,Input);
     if(!IsCheck)Pad.Feedback(Story,Active&&Focused);
     if(Story.page!=Prev){
         UE_LOG(LogTideway,Display,TEXT("OMR page %d night %d frame %lld"),int(Story.page),Story.day()+1,static_cast<long long>(Frames));
@@ -211,11 +221,21 @@ void FRoundSession::Update(float Dt){
     RenderSet();
     AnimateFaces();
     Sound();Save();
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
+    if(!Story.leave)Tape.Request();
+#endif
     ++Frames;
     if(Frames==1||Frames%300==0)UE_LOG(LogTideway,Display,TEXT("OMR frame %lld viewport %dx%d scene %d, %d dynamic triangles"),static_cast<long long>(Frames),W,H,Story.worldVersion,int(Story.motion.idx.size()/3));
     if(Story.leave)FPlatformMisc::RequestExit(false);
 }
 void FRoundSession::Sound(){
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
+    if(Tape.Active()){
+        Music.sync(Story);Story.cues.clear();
+        Music.mix(Tape.Audio(),800);
+        return;
+    }
+#endif
     if(!IsValid(Player)||!Stream.IsValid()){Story.cues.clear();return;}
     Music.sync(Story);Story.cues.clear();
     const int32 Available=Stream->GetAvailableAudioByteCount()/4;

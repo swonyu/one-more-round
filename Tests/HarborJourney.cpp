@@ -93,6 +93,11 @@ void run(Game& g){
     }
     std::printf("Quay run %d ticks, time %d, gate %d, position %.2f %.2f\n",ticks,g.career.bestRun,g.street.race,g.walking.x,g.walking.y);
     require(g.career.ran(g.day())&&g.career.bestRun>2000&&!g.street.timed(),"race completion");
+    require(g.street.resultTime>0&&g.street.earnedStamina&&g.street.personalBest,"first roadwork result");
+    require(g.street.lastHundredths==g.career.bestRun,"fresh score displayed");
+    for(int i=0;i<660;++i)input(g);
+    g.notify("Route cleared");
+    require(!g.street.lastHundredths&&!g.street.resultTime,"unrelated notice revived old finish time");
     validate(g);
 }
 } // namespace

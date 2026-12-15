@@ -4,6 +4,8 @@
 #include "Press.h"
 #include "Spatial.h"
 #include "RoundPad.h"
+#include "RoundTape.h"
+#include "RoundSavePolicy.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInterface.h"
@@ -35,11 +37,15 @@ struct FRoundSession
     siraj::Game Story;
     siraj::Press Print;
     siraj::Score Music;
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
+    FRoundTape Tape;
+#endif
     FRoundPad Pad;
     ARoundController* PC=nullptr;
     ACameraActor* Lens=nullptr;
     AActor* Set=nullptr;
     UProceduralMeshComponent* Stage=nullptr;
+    UProceduralMeshComponent* Horizon=nullptr;
     UProceduralMeshComponent* People=nullptr;
     UExponentialHeightFogComponent* Haze=nullptr;
     TArray<ULightComponent*> Lamps;
@@ -51,9 +57,7 @@ struct FRoundSession
     TArray<int16> Samples;
     TArray<int32> Strip;
     TArray<FCanvasUVTri> Triangles;
-    TArray<uint8> SaveBytes;
-    uint64 SaveSequence=0;
-    int LastSlot=-1;
+    round_save::Journal Saves;
     int Version=-1,LastQuality=-1,Full=-1,Width=0,Height=0;
     float PointerX=-10,PointerY=-10;
     uint32 LastAxis=0;
@@ -74,7 +78,7 @@ struct FRoundSession
     void Lights();
     void Quality();
     void Sound();
-    void Save();
+    void Save(bool Quitting=false);
     void Load();
     void Exercise(siraj::Controls& Keys);
     siraj::Controls Poll(float Dt);

@@ -35,9 +35,10 @@ template<typename T> T* Attach(AActor* Owner){
     Owner->AddInstanceComponent(New);
     New->RegisterComponent();return New;
 }
-void Transfer(UProceduralMeshComponent* Dest,const siraj::Mesh& Data,TArray<int32>& Map){
+void Transfer(UProceduralMeshComponent* Dest,const siraj::Mesh& Data,TArray<int32>& Map,UProceduralMeshComponent* Sky=nullptr){
+    if(Sky&&Sky->GetNumSections())Sky->ClearAllMeshSections();
     if(Data.idx.empty()){if(Dest->GetNumSections())Dest->ClearAllMeshSections();return;}
-    FProcMeshSection Pieces[2];
+    FProcMeshSection Pieces[3];
     // A shared vertex may be referenced by triangles in both material sections.
     Map.SetNumUninitialized(int(Data.v.size())*2,EAllowShrinking::No);
     FMemory::Memset(Map.GetData(),0xff,Map.Num()*sizeof(int32));
@@ -48,7 +49,10 @@ void Transfer(UProceduralMeshComponent* Dest,const siraj::Mesh& Data,TArray<int3
         const uint32* Idx=&Data.idx[i];
         const auto& First=Data.v[Idx[0]];
         bool IsSkin=First.ink.surface==siraj::Surface::Face||First.ink.surface==siraj::Surface::Skin;
-        FProcMeshSection& Piece=Pieces[IsSkin?1:0];
+        // The inward sky sphere belongs to its own non-shadowing component.
+        // Keep the city bounds tight for virtual shadows and ray traversal.
+        const bool Above=Sky&&First.ink.surface==siraj::Surface::Light&&siraj::len2(First.p)>240.f*240.f;
+        FProcMeshSection& Piece=Pieces[Above?2:IsSkin?1:0];
         // Analytic vertex normals keep curves smooth while each triangle
         // gets one projection direction on unwrapped architectural faces.
         const siraj::V Axis=First.n+Data.v[Idx[1]].n+Data.v[Idx[2]].n;
@@ -73,6 +77,10 @@ void Transfer(UProceduralMeshComponent* Dest,const siraj::Mesh& Data,TArray<int3
             }
             Piece.ProcIndexBuffer.Add(uint32(Index));
         }
+    }
+    if(Sky&&Pieces[2].ProcIndexBuffer.Num()){
+        Pieces[2].bEnableCollision=false;Pieces[2].bSectionVisible=true;
+        Sky->SetProcMeshSection(0,Pieces[2]);
     }
     for(int i=0;i<2;++i){
         if(Pieces[i].ProcIndexBuffer.Num()){
@@ -126,7 +134,10 @@ void FRoundSession::SpawnSet(){
         Mesh->SetReceivesDecals(false);
         return Mesh;
     };
-    Stage=Setup();People=Setup();
+    Stage=Setup();People=Setup();Horizon=Setup();
+    Horizon->SetCastShadow(false);
+    Horizon->SetVisibleInRayTracing(false);
+    Horizon->SetAffectDynamicIndirectLighting(false);
 }
 void FRoundSession::Lights(){
     for(auto* L:Lamps)if(IsValid(L))L->DestroyComponent();
@@ -161,15 +172,16 @@ void FRoundSession::Lights(){
     if(Story.outside){
         const bool Evening=Story.street.late;
         if(Evening)Key({-.62f,.41f,.27f},rgb(0xff9964),4.35f,true,2.2f);
-        else Key({-.66f,.35f,.53f},rgb(0xffdcac),7.8f,true,1.74f);
-        Key({.53f,-.21f,.85f},rgb(0xb5d6fe),Evening?.62f:1.58f,false,9.f);
-        Key({-.41f,.47f,-.49f},rgb(0xadcddf),Evening?.17f:.49f,false,9.f);
+        else Key({-.81f,.23f,.59f},rgb(0xffd199),10.3f,true,1.48f);
+        Key({.53f,-.21f,.85f},rgb(0xb5d6fe),Evening?1.25f:3.9f,false,9.f);
+        Key({-.41f,.47f,-.49f},rgb(0xf9c6a9),Evening?.48f:1.41f,false,9.f);
+        Key({-.2f,.7f,.44f},rgb(0xc7dbf4),Evening?.9f:2.35f,false,11.f);
         for(const auto& Lamp:Story.hall.lights)
             Bulb(Lamp.p,Lamp.color,Lamp.radius,Lamp.power*(Evening?26.f:9.f),false,14.f);
-        Haze->SetFogDensity(Evening?.021f:.016f);
+        Haze->SetFogDensity(Evening?.026f:.024f);
         Haze->SetFogInscatteringColor(Evening?FLinearColor(.65f,.24f,.14f):FLinearColor(.52f,.61f,.68f));
         Haze->SetVolumetricFog(Story.prefs.quality>=2);
-        Lens->GetCameraComponent()->PostProcessSettings.AutoExposureBias=Evening?-1.22f:-1.59f;
+        Lens->GetCameraComponent()->PostProcessSettings.AutoExposureBias=Evening?-.32f:-.12f;
         return;
     }
     if(Gym)Key({-.73f,.57f,.39f},rgb(0xffce9f),8.55f,true,2.1f);
@@ -235,7 +247,7 @@ void FRoundSession::RenderSet(){
     using namespace siraj;
     if(Version!=Story.worldVersion){
         Version=Story.worldVersion;
-        Transfer(Stage,Story.hall.fixed,Strip);
+        Transfer(Stage,Story.hall.fixed,Strip,Horizon);
         if(!Story.worldLive)People->ClearAllMeshSections();
         Lights();
         UE_LOG(LogTideway,Display,TEXT("OMR world %d venue %d fixed %d triangles lamps %d"),Version,int(Story.hall.venue),int(Story.hall.fixed.idx.size()/3),Lamps.Num());
@@ -247,7 +259,7 @@ void FRoundSession::RenderSet(){
     Lens->SetActorLocationAndRotation(Point(V0.eye),Axes(V0.target-V0.eye).Rotation());
     Cam->SetFieldOfView(FMath::RadiansToDegrees(2.f*FMath::Atan(FMath::Tan(FMath::DegreesToRadians(.5f*V0.fov))*Story.aspect)));
     const auto Page0=Story.scenePage();
-    const bool Close=Page0==Page::Opening||Page0==Page::Epilogue||Page0==Page::Morning||Page0==Page::Walkout||Page0==Page::Verdict;
+    const bool Close=Page0==Page::Visit||Page0==Page::Opening||Page0==Page::Epilogue||Page0==Page::Morning||Page0==Page::Walkout||Page0==Page::Verdict;
     auto& PP=Cam->PostProcessSettings;
     const bool Boxing=Page0==Page::Ring||Page0==Page::Break||Page0==Page::Lesson||Page0==Page::ClassSelect;
     PP.DepthOfFieldFocalDistance=Close||Boxing?float(Point(V0.target-V0.eye).Size()):0;

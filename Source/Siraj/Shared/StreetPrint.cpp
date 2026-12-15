@@ -117,9 +117,9 @@ void chart(Press& p,Game& g){
         if(!street.preview.empty())info+="    /    "+number(int(std::ceil(length)))+" M";
         headline(p,info,1840,65,31,chalk,858,1);
     }
-    control(p,key(Accept),target==Place::Count?"Confirm":"Mark route",91,972,chalk,20,263);
-    if(!street.timed()&&target!=Place::Count)control(p,key(LightHit),"Walk there",391,972,chalk,20,242);
-    control(p,key(ReturnTo),"Close",684,972,chalk);
+    control(p,key(Accept),target==Place::Count?"Confirm":"Mark route",91,972,chalk,20,263,cap(g,17));
+    if(!street.timed()&&target!=Place::Count)control(p,key(LightHit),"Walk there",391,972,chalk,20,242,cap(g,17));
+    control(p,key(ReturnTo),"Close",684,972,chalk,20,226,cap(g,17));
     p.type(street.timed()?"ROADWORK":"HARBOR RUN     /     BEST",1646,975,17,F::Condensed,ash,1.24f,1);
     headline(p,street.timed()?watch(int(street.clock*100)):g.career.bestRun?watch(g.career.bestRun):"NO TIME",
         1840,969,28,red,169,1);
@@ -188,11 +188,11 @@ void pointer(Press& p,Game& g){
     p.slant(891,54,374,96,31,black.fade(g.prefs.contrast?1.f:.84f));
     p.poly(rotate(0,-22),rotate(-15,15),rotate(0,7),red,red,red);
     p.poly(rotate(0,-22),rotate(15,15),rotate(0,7),red,red,red);
-    headline(p,upper(target.name),987,76,26,chalk,255);
+    headline(p,upper(target.name),987,76,cap(g,26),chalk,255);
     Text info=number(int(std::ceil(street.remaining)))+" M";
     if(street.timed())info+="   /   GATE "+number(street.race)+" OF 4";
     else if(street.assisted)info+="   /   WALKING";
-    p.type(info,987,116,17,F::Condensed,ash,1.38f,0,234);
+    p.type(info,987,116,cap(g,17),F::Condensed,ash,1.38f,0,234);
 }
 } // namespace
 void Press::district(Game& g){
@@ -205,7 +205,17 @@ void Press::district(Game& g){
     if(st.timed()){
         shade(l,t,582-l,243-t,black.fade(.87f),black.fade(0),true);
         slashes(*this,90,71,20,red);headline(*this,"ROADWORK",142,71,21,red);
-        headline(*this,watch(int(st.clock*100)),85,106,52,chalk);
+        headline(*this,watch(int(st.clock*100)),85,106,cap(g,52),chalk);
+    }else if(st.resultTime>0){
+        const float a=smooth(st.resultTime*3.f);
+        shade(l,t,693-l,331-t,black.fade(.93f*a),black.fade(0),true);
+        stamp(*this,103,89,19,(st.personalBest?red:ice).fade(a),-.33f);
+        headline(*this,st.personalBest?"PERSONAL BEST":"ROADWORK COMPLETE",
+                 139,75,cap(g,24),chalk.fade(a),456);
+        headline(*this,watch(st.lastHundredths),82,111,cap(g,54),chalk.fade(a),370);
+        Text result=st.personalBest?"":"Best   "+watch(g.career.bestRun);
+        if(st.earnedStamina)result+=Text(result.empty()?"":"     /     ")+"+8 stamina tonight";
+        type(result,86,192,cap(g,19),F::Body,chalk.fade(a),.4f,0,505);
     }else if(st.elapsed<5.9f&&g.prefs.hints){
         float a=smooth((5.9f-st.elapsed)*1.26f);
         shade(l,t,756-l,300-t,black.fade(.83f*a),black.fade(0),true);
@@ -219,19 +229,20 @@ void Press::district(Game& g){
         Text action=st.near==Place::Gym?"Enter Tideway Gym":st.near==g.venueStop()?"View fight card":
                     st.near==g.visit().place?"Talk to "+Text(g.visit().speaker):
                     st.near==Place::Lookout?"Start roadwork":front.name;
-        float w=std::max(281.f,measure(action,F::Body,17)+126);
+        float w=std::max(281.f,measure(action,F::Body,cap(g,17),.5f)+142);
         slant(943-w*.5f,875,w,73,22,black.fade(.92f));
         slant(943-w*.5f,875,6,73,22,red);
-        control(*this,key(Use),action,985-w*.5f,893,chalk,20,w-49);
+        control(*this,key(Use),action,985-w*.5f,893,chalk,20,w-49,cap(g,17));
         g.hotspots.push_back({{941-w*.5f,872,w+29,80},0});
     }
-    const bool showControls=g.prefs.hints&&(st.elapsed<8||st.timed()||st.marked||len2(g.velocity)<.05f);
+    const bool showControls=g.mouseMode||(g.prefs.hints&&(st.elapsed<8||st.timed()||st.marked||len2(g.velocity)<.05f));
     if(showControls){
         shade(l,921,ww,159-t,black.fade(0),black.fade(.83f),true);
-        control(*this,key(g.padMode?Straight:TabNext),"Harbor map",87,986,chalk,20,250);
+        control(*this,key(g.padMode?Straight:TabNext),"Harbor map",87,986,chalk,20,250,cap(g,17));
         g.hotspots.push_back({{77,973,275,67},1});
-        if(st.marked&&!st.timed())control(*this,key(LightHit),st.assisted?"Stop walking":"Walk there",349,986,chalk,20,260);
-        if(!st.assisted)control(*this,key(Dash),"Run",1668,986,chalk,20,212);
+        if(st.marked&&!st.timed())control(*this,key(LightHit),st.assisted?"Stop walking":"Walk there",349,986,chalk,20,260,cap(g,17));
+        if(!st.assisted)control(*this,key(Dash),"Run",1668,986,chalk,20,212,cap(g,17));
+        if(st.marked&&!st.timed())g.hotspots.push_back({{336,973,259,67},2});
     }
 }
 } // namespace siraj

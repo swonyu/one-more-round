@@ -59,13 +59,13 @@ inline void outline(Press& p,float x,float y,float w,float h,float skew,float t,
     p.rect(x+skew,y,w,t,ink);p.rect(x,y+h-t,w,t,ink);
 }
 inline float control(Press& p,std::string_view key,std::string_view label,float x,float y,Ink color,
-                     float size=21,float total=205){
+                     float size=21,float total=205,float labelSize=16.5f){
     float w=p.isSymbol(key)?47.f:std::max(44.f,p.measure(key,Face::Condensed,size,.6f)+29);
     outline(p,x,y,w,37,11,2,color);
     if(!p.symbol(key,x+w*.5f+5,y+18.5f,20,color)){
         headline(p,key,x+w*.5f+4,y+8,size,color,w-12,.5f,.13f);
     }
-    p.type(label,x+w+25,y+10,16.5f,Face::Body,color,.5f,0,total-w-24);
-    return w+25+p.measure(label,Face::Body,16.5f,.5f);
+    p.type(label,x+w+25,y+18.5f-labelSize*.5f,labelSize,Face::Body,color,.5f,0,total-w-24);
+    return w+25+p.measure(label,Face::Body,labelSize,.5f);
 }
 } // namespace siraj::printshop

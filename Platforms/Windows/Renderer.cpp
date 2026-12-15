@@ -117,7 +117,15 @@ Frame lighting(const Game& game, const Passes& passes) {
     f.rise = vector(upAxis, float(game.hall.venue));
     float exposure = .93f, available = float(passes.quality);
     V key;
-    switch (game.hall.venue) {
+    if (game.outside) {
+        const bool dusk = game.street.late;
+        key = unit(dusk ? V{-.62f,.41f,.27f} : V{-.81f,.23f,.59f});
+        f.key = vector(key,46.f);
+        f.keyLight = dusk ? Vector4{3.02f,1.22f,.64f,0} : Vector4{5.04f,3.61f,2.24f,0};
+        f.ambient = dusk ? Vector4{.15f,.19f,.31f,available} : Vector4{.38f,.49f,.65f,available};
+        f.bounce = dusk ? Vector4{.18f,.09f,.12f,0} : Vector4{.24f,.19f,.15f,0};
+        f.fog = dusk ? Vector4{.41f,.19f,.21f,.007f} : Vector4{.63f,.74f,.83f,.006f};
+    } else switch (game.hall.venue) {
         case Venue::Gym:
             // Project the key through the existing window bays on the west wall.
             key = unit({-1.f,.34f,.642f});
@@ -167,7 +175,14 @@ Frame lighting(const Game& game, const Passes& passes) {
     auto snap = [texel](float x) { return std::round(x/texel)*texel; };
     const V aim = view.target - key * (view.target.z/key.z);
     f.nearShadow = {snap(aim.x), snap(aim.y), radius, 1.f/passes.nearSize};
-    f.farShadow = {0,0,15.5f,1.f/passes.farSize};
+    if (game.outside) {
+        // Stabilise the large cascade on its own texel grid as the player
+        // moves through streets well outside the gym's original bounds.
+        constexpr float wide = 43.f;
+        const float cell = 2.f*wide/passes.farSize;
+        V look = aim + unit(forward.xy())*12.f;
+        f.farShadow = {std::round(look.x/cell)*cell,std::round(look.y/cell)*cell,wide,1.f/passes.farSize};
+    } else f.farShadow = {0,0,15.5f,1.f/passes.farSize};
     f.pixel = {float(passes.width),float(passes.height),1.f/passes.width,1.f/passes.height};
     const float aperture = portrait ? .96f : match ? .90f : page == Page::Lesson ? .62f : 0;
     f.lens = {focus, passes.quality > 0 ? aperture : 0, exposure, game.prefs.contrast ? 1.105f : 1.f};

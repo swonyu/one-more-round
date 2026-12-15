@@ -20,8 +20,6 @@ void footer(Press& p,const Game& g,std::string_view name,float x=112){
 }
 }
 void Press::chapter(Game& g){
-    const float l=leftEdge(*this),t=topEdge(*this);
-    const auto& seasonDay=g.contract();
     if(g.page==Page::Epilogue){
         side(*this,true,732);
         corner(*this,"THE NEXT MORNING","TIDEWAY GYM");
@@ -41,32 +39,7 @@ void Press::chapter(Game& g){
         choices(g,114,794,485,66);
         return;
     }
-    if(g.page==Page::Opening){
-        static const char* headings[]={"THE LETTER","SIX NIGHTS","REN’S NAME"};
-        static const char* lines[]={
-            "I used to open the gym at five. On Monday the landlord got here first. He taped a letter to the outside of the shutter.",
-            "Three hundred and forty thousand yen by Sunday morning. I had thirty-two. A few classes and the Port Crown purses might get us there.",
-            "I called the promoter to put my name back on the card. He asked if I knew my first student had already signed up."};
-        const int n=std::clamp(g.story,0,2);
-        side(*this,g.prefs.contrast,564);
-        corner(*this,"YOKOHAMA","05:12");
-        float slide=12*(1-smooth(g.age/.5f));
-        type(headings[n],100,289+slide,75,F::Display,chalk,-1.25f,0,631);
-        type("DAIGO MORI",113,413+slide,19,F::Condensed,red,2.5f);
-        desc(*this,g,lines[n],113,473+slide,584,23);
-        for(int i=0;i<3;++i)slant(113+i*49.f,752,42,5,1,i<=n?red:chalk.fade(.21f));
-        choices(g,115,828,362,65,2);
-        cue(keyFor(ReturnTo,g.padMode,g.psIcons()),"Skip",113,960);
-        return;
-    }
-    shade(l,t,ww,325-t,black.fade(.84f),black.fade(0),true);
-    corner(*this,"DAY "+two(g.day()+1),upper(seasonDay.chapter),104,85);
-    shade(l,558,ww,320,black.fade(0),black.fade(g.prefs.contrast?.988f:.90f),true);
-    rect(l,878,ww,202-t,black.fade(g.prefs.contrast?.988f:.90f));
-    type(upper(g.story==0?seasonDay.morningSpeaker:"Daigo Mori"),113,802,23,F::Condensed,red,2.7f);
-    desc(*this,g,g.story==0?seasonDay.line:seasonDay.response,113,864,1187,24);
-    choices(g,1442,885,355,67,2);
-    cue(keyFor(ReturnTo,g.padMode,g.psIcons()),"Skip",1442,983);
+    film(g);
 }
 void Press::gym(Game& g){
     float l=leftEdge(*this),t=topEdge(*this);
@@ -96,7 +69,7 @@ void Press::gym(Game& g){
         }
     }
     shade(l,823,ww,257-t,black.fade(0),black.fade(bg),true);
-    if(g.prefs.hints&&g.nearby<0){
+    if((g.prefs.hints||g.mouseMode)&&g.nearby<0){
         slant(1516,827,340,59,29,black.fade(.89f));
         control(*this,keyFor(g.padMode?Straight:TabNext,g.padMode,g.psIcons()),"Explore harbor",1543,838,chalk,20,298);
         g.hotspots.push_back({{1510,820,389,76},6});
@@ -111,9 +84,11 @@ void Press::gym(Game& g){
         slant(967-w*.5f,827,51,48,5,red);
         if(!symbol(key,995-w*.5f,851,23,black))type(key,995-w*.5f,840,22,F::Condensed,black,.2f,.5f);
         type(action,1037-w*.5f,839,25,F::Condensed,chalk,.5f);
+        g.hotspots.push_back({{960-w*.5f,821,w,61},7});
     }
     if(!g.prefs.hints){
-        cue(keyFor(ViewHelp,g.padMode,g.psIcons()),"Controls",95,977);return;
+        cue(keyFor(ViewHelp,g.padMode,g.psIcons()),"Controls",95,977);
+        g.hotspots.push_back({{81,950,269,82},5});return;
     }
     const float x[6]={71,343,604,864,1184,1630};
     const Ink orange{0xff4c11};

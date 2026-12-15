@@ -20,9 +20,11 @@ struct Outing {
     bool marked=false,assisted=false,late=false;
     float elapsed=0,stuck=0,remaining=0,turnDelay=0,navAge=0;
     int race=-1;
-    float clock=0;
+    double clock=0;
     int lastHundredths=0;
-    bool personalBest=false;
+    float resultTime=0;
+    bool personalBest=false,earnedStamina=false;
+    void clearResult(){lastHundredths=0;resultTime=0;personalBest=earnedStamina=false;}
     // Index 0 starts on the waterfront. Finish at the gym.
     static constexpr std::array<Place,5> gates{
         Place::Lookout,Place::Store,Place::Garage,Place::Repair,Place::Gym};

@@ -24,7 +24,8 @@ void Game::tick(const Controls& input){
         padMode=input.pad;
         if(input.pad)playStation=input.playStation;
     }
-    if(input.mouseMoved||input.tap(Mouse)){cursorX=input.pointerX;cursorY=input.pointerY;}
+    if(input.mouseMoved||input.tap(Mouse)){cursorX=input.pointerX;cursorY=input.pointerY;mouseMode=true;}
+    else if(input.pressed||input.pad)mouseMode=false;
     if(!paused() && page!=Page::Break)sceneTime+=step;
     const bool action=page==Page::Ring||page==Page::Gym||page==Page::District||page==Page::Lesson;
     if(!action){navigate(input);return;}
