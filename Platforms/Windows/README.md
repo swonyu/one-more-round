@@ -14,7 +14,11 @@ In the gym, press **Triangle**, **Y** or **Tab** to walk outside. Press it again
 
 If a match or scene pauses when you switch apps or disconnect a controller, release the buttons you were holding. Choose **Resume** with a fresh press.
 
-### DualSense
+### Sunday
+
+Choose **Walk the Harbor** after the last scene. The shops and people you met during the week have something new to say. Visit Bay Lookout to run the course with Ren or take the long way home through the market. Your best Sunday time lasts until you return to the ending. Nothing you do here changes the result of the fight, the rent or your saved career.
+
+## DualSense
 
 Connect a DualSense or DualSense Edge to Windows with a USB data cable or Bluetooth. The game checks for it on startup and while you play. A directly connected DualSense takes priority over XInput. No controller emulator is required.
 

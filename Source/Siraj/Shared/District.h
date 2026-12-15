@@ -21,7 +21,7 @@ struct Outing {
     float elapsed=0,stuck=0,remaining=0,turnDelay=0,navAge=0;
     int race=-1;
     double clock=0;
-    int lastHundredths=0;
+    int lastHundredths=0,sundayBest=0; // Sunday times end when the walk does.
     float resultTime=0;
     bool personalBest=false,earnedStamina=false;
     void clearResult(){lastHundredths=0;resultTime=0;personalBest=earnedStamina=false;}

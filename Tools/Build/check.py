@@ -27,7 +27,7 @@ import tempfile
 import zlib
 
 
-SUITES = ('SavePolicy', 'HarborAudio', 'ScenePlayback', 'HarborJourney', 'Fleet', 'Season', 'Practice', 'Interruption', 'Record')
+SUITES = ('SavePolicy', 'HarborAudio', 'OpeningAudio', 'ScenePlayback', 'HarborJourney', 'Fleet', 'Season', 'Sunday', 'Practice', 'Interruption', 'Record')
 WARNINGS = ['-Wall', '-Wextra', '-Werror', '-Wshadow', '-fno-exceptions', '-fno-rtti']
 
 
@@ -90,7 +90,7 @@ def check(project, suites, folder):
             if not shutil.which(tool):
                 raise SystemExit(f'Record requires {tool} on PATH.')
     inputs = [tests / (s + ('.py' if s == 'Record' else '.cpp')) for s in suites]
-    if {'ScenePlayback', 'Season', 'Practice', 'Interruption'}.intersection(suites):
+    if {'ScenePlayback', 'Season', 'Sunday', 'Practice', 'Interruption'}.intersection(suites):
         inputs.append(runtime / 'Press.bin')
     if {'Season', 'Practice'}.intersection(suites):
         inputs.append(runtime / 'Motion.bin')
@@ -147,7 +147,8 @@ def check(project, suites, folder):
                 run(binary, runtime / 'Press.bin')
             else:
                 run(*flags, '-std=c++17', test, *objects, '-o', binary)
-                data = {'Practice': runtime, 'ScenePlayback': runtime / 'Press.bin'}
+                data = {'Practice': runtime, 'ScenePlayback': runtime / 'Press.bin',
+                        'Sunday': runtime / 'Press.bin'}
                 run(binary, *([data[suite]] if suite in data else []))
         print(f'Passed {suite}', flush=True)
 

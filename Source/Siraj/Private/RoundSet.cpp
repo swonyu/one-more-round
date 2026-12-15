@@ -6,6 +6,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/RectLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -303,6 +304,24 @@ void FRoundSession::Lights(){
             // Reflection from the door window catches the knuckles and eyes.
             Bulb({-2.16f,-7.85f,2.32f},rgb(0xffce99),4.9f,27.f,false,37);
             Bulb({2.78f,-4.43f,3.1f},rgb(0xa8cce7),5.35f,47.f,false,54);
+            // The next bay of high windows throws a broad strip across the
+            // near corner. Keep it fixed in the gym as the camera moves.
+            if(Story.prefs.quality>=1){
+                const V Source{-3.37f,-4.43f,2.95f},End{-.81f,-5.93f,1.37f};
+                auto* Window=Attach<URectLightComponent>(Set);
+                Window->SetWorldLocation(Point(Source));
+                Window->SetWorldRotation(Axes(End-Source).Rotation());
+                Window->SetIntensityUnits(ELightUnits::Candelas);
+                Window->SetIntensity(107.f);
+                Window->SetSourceWidth(102.f);
+                Window->SetSourceHeight(183.f);
+                Window->SetAttenuationRadius(568.f);
+                Window->SetLightColor(FLinearColor::FromSRGBColor(Pigment(rgb(0xffd5a5))));
+                Window->SetCastShadows(Story.prefs.quality>=2);
+                Window->SetVolumetricScatteringIntensity(.47f);
+                Window->SetIndirectLightingIntensity(.38f);
+                Lamps.Add(Window);
+            }
         }
     }else if(Pier){
         // The two banks beyond the far corners light the shoulder and
@@ -395,7 +414,8 @@ void FRoundSession::RenderSet(){
 #if !UE_BUILD_SHIPPING
     const double TransferStart=Cost?FPlatformTime::Seconds():0.;
 #endif
-    Transfer(People,Story.motion,Strip,nullptr,DaigoBodyMaterial(Faces[0].Arms));
+    auto* CoreSkin=IsValid(Faces[0].BodySkin)?static_cast<UMaterialInterface*>(Faces[0].BodySkin):DaigoBodyMaterial(Faces[0].Arms);
+    Transfer(People,Story.motion,Strip,nullptr,CoreSkin);
 #if !UE_BUILD_SHIPPING
     if(Cost)Cost->Transfer=1000.*(FPlatformTime::Seconds()-TransferStart);
 #endif

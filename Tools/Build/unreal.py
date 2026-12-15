@@ -101,7 +101,14 @@ def main():
             cli.error('Choose an empty output directory.')
         output.mkdir(exist_ok=True, parents=True)
         local = []
+        package_env = None
         if mac:
+            # The automation tool formats sentinel dates before 1900 while
+            # staging. The system calendar might not support those dates.
+            # Keep the portable calendar scoped to this build process.
+            package_env = dict(os.environ, LANG='en_US.UTF-8', LC_ALL='en_US.UTF-8',
+                               DOTNET_SYSTEM_GLOBALIZATION_INVARIANT='1',
+                               DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY='0')
             # A local archive should never try to provision a developer team.
             local.append('-NoCodeSign')
             if platform.machine() == 'arm64':
@@ -116,7 +123,7 @@ def main():
             '-clientconfig=Shipping','-build','-cook','-stage','-pak','-package','-archive',
             '-archivedirectory='+str(output),'-unattended','-utf8output',
             '-UbtArgs=-MaxParallelActions='+str(args.jobs), '-NoDebugInfo',
-            '-AdditionalCookerOptions='+cooker, *local)
+            '-AdditionalCookerOptions='+cooker, *local, env=package_env)
         include_notices(output)
 
 

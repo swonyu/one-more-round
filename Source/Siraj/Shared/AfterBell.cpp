@@ -33,13 +33,16 @@ const char* Game::lastLine()const {
     return story==0?e.first:story==1?e.question:e.reply;
 }
 int Game::lastPartner()const {return endings[finishBranch()].partner;}
-void Game::finishSeason(){
+void Game::finishSeason(bool replay){
     if(outside)leaveStreet();
     velocity={};heading=viewAngle=0;walking=entrance;
     story=0;holdDialogue=false;exhibition=false;trainingMode=false;
     hall.finish(finishBranch());
     if(career.paid()&&!trophy.v.empty())hall.fixed.append(trophy,{2.35f,-4.58f,0});
     ++worldVersion;worldLive=true;
+    if(!replay){
+        story=3;toastTime=0;switchTo(Page::Epilogue,2);return;
+    }
     switchTo(Page::AfterBell);
     sound(finishBranch()==1?Sound::OpeningBell:Sound::Rattle,.45f);
 }
@@ -67,7 +70,7 @@ View Game::lastShot()const {
     const float lift=std::sin(t*1.38f)*.004f;
     if(scenePage()==Page::Epilogue){
         V center=mix(student,coach,.5f);
-        // The record and the two menu entries occupy the left 38 percent.
+        // The record and menu entries occupy the left 38 percent.
         V eye=center+V{-.489f+.027f*std::sin(.37f*t),-2.502f,1.43f+lift};
         float lens=2.f*std::atan(.856f/std::max(1.2f,aspect))*180.f/pi;
         return {eye,center+V{-.71f,0,1.206f},std::max(47.f,lens)};

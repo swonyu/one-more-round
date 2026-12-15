@@ -30,6 +30,9 @@ struct Pose {
     float captureMix=1;
     bool hideHead=false;          // Omit the head mesh, retaining the neck
     bool nativeArms=false;       // Only when a skinned replacement is present
+    // Optional output for ambient contact under the two walking shoes.
+    std::array<V,4>* treads=nullptr;
+    float (*ground)(V,float)=nullptr; // Optional surface height at world point, blend radius in metres
 };
 constexpr std::array<float,5> contactPhases{.40f,.45f,.50f,.53f,.58f};
 constexpr std::array<float,5> moveReach{1.13f,1.33f,1.04f,1.72f,1.45f};

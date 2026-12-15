@@ -43,13 +43,17 @@ Menu Game::menu()const{
         else{row("TRY AGAIN");row(day()==5?"ACCEPT THE RESULT":"TAKE SHOW MONEY",cash(contract().purse/4));}
         break;
     case Page::Receipt:row(career.completed?"SEE THE ENDING":"NEXT DAY");break;
-    case Page::Epilogue:row("CREDITS");row("MAIN MENU");break;
+    case Page::Epilogue:
+        row("CREDITS");row("MAIN MENU");
+        if(career.completed)row("WALK THE HARBOR");
+        break;
     case Page::Exhibition:row("OPPONENT",athletes[exFoe].name);row("VENUE",venueLabel(Venue(exVenue)));
         row("RULES",rulesName());row("START");row("BACK");break;
     case Page::Pause:row("RESUME");row("HOW TO PLAY");row("SETTINGS");
         if(pauseHome==Page::Ring||pauseHome==Page::Break||pauseHome==Page::Walkout)row("RESTART BOUT");
         if(pauseHome==Page::Lesson)row("RESTART DRILL");
         if(practicePause())row("PRACTICE",rulesName());
+        if(sunday())row("BACK TO THE ENDING");
         row("MAIN MENU");break;
     case Page::Options:{
         static const char* modes[]={"Story","Club","Champion"};
@@ -62,7 +66,10 @@ Menu Game::menu()const{
         row("BUTTON ICONS",prefs.promptStyle==0?"Auto":prefs.promptStyle==1?"PlayStation":"Xbox");
         row("BACK");break;
     }
-    case Page::Guide:row(guide==3?"CLOSE":"NEXT PAGE",std::to_string(guide+1)+" / 4");break;
+    case Page::Guide:
+        if(sunday())row("CLOSE");
+        else row(guide==3?"CLOSE":"NEXT PAGE",std::to_string(guide+1)+" / 4");
+        break;
     case Page::Quit:row("CANCEL");row("QUIT GAME");break;
     case Page::Credits:row("BACK");break;
     default:break;
@@ -155,7 +162,11 @@ void Game::trigger(int token,int direction){
         else challenge(true);
         break;
     case Page::Receipt:settle();break;
-    case Page::Epilogue:if(token==0)overlayTo(Page::Credits);else switchTo(Page::Title);break;
+    case Page::Epilogue:
+        if(token==0)overlayTo(Page::Credits);
+        else if(token==2)enterStreet();
+        else switchTo(Page::Title);
+        break;
     case Page::Exhibition:
         if(token==0)exFoe=1+(exFoe-1+d+8)%8;
         if(token==1)exVenue=(exVenue+d+4)%4;
@@ -183,6 +194,7 @@ void Game::trigger(int token,int direction){
             partner.beat=0;partner.hesitation=.90f;
         }
         else if(token==int(entries.size())-1)switchTo(Page::Title);
+        else if(sunday())finishSeason(false);
         else if(pauseHome==Page::Lesson)startLesson(drill.topic);
         else challenge(true);
         break;
@@ -208,6 +220,7 @@ void Game::trigger(int token,int direction){
         break;
     }
     case Page::Guide:
+        if(sunday()){if(!direction)returnFromOverlay();break;}
         if(direction!=0)guide=(guide+d+4)%4;
         else if(++guide>=4)returnFromOverlay();
         break;
@@ -233,7 +246,7 @@ void Game::navigate(const Controls& input){
             trigger(0);return;
         }
     }
-    if(page==Page::Visit&&input.tap(Mouse)&&age<.34f&&career.visited(day()))return;
+    if(page==Page::Visit&&input.tap(Mouse)&&age<.34f&&!sunday()&&career.visited(day()))return;
     if(page==Page::Chart&&input.tap(TabNext|Straight)){closeMap();return;}
     if(page==Page::Chart&&input.tap(LightHit)&&selection>=0&&selection<int(Place::Count)){
         auto chosen=orderStop(selection);closeMap();markRoute(chosen,true);return;

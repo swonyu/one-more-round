@@ -8,6 +8,11 @@
 #include <cmath>
 #include <cwchar>
 
+// The legacy Windows qualifier collides with the current district stop.
+#ifdef near
+#undef near
+#endif
+
 namespace roundpc {
 namespace {
 void require(bool state, const char* label) {
@@ -310,6 +315,39 @@ class Journey {
         advance(1.f/60,&pad);
     }
     void wait(int frames) { for (int i=0;i<frames;++i) advance(); }
+    void walkHarbor() {
+        const auto saved=game.serialize();
+        key(VK_TAB);
+        require(game.outside && game.page==Page::District,"The street door did not open");
+        wait(36);
+        capture("FishMarket",1600,900);
+        key(VK_TAB);
+        require(game.page==Page::Chart && game.selection==1,"Map did not highlight the day's visit");
+        capture("HarborMap",1600,900);
+        key('J');
+        require(game.page==Page::District && game.street.assisted,"Map walk did not start");
+        auto arrive=[&](Place place){
+            for(int i=0;i<4200 && game.street.assisted;++i){
+                advance();
+                if(i%60==0) require(game.street.block.clear(game.walking,.359f),"Walk crossed a solid");
+            }
+            require(!game.street.assisted && game.street.near==place,"Wrong stop at the harbor");
+        };
+        wait(37);
+        capture("WalkToMarket",1600,900);
+        arrive(game.visit().place);
+        pulse(XINPUT_GAMEPAD_A);
+        require(game.page==Page::Visit,"The counter did not open");
+        capture("MorningOffer",1440,810);
+        key(VK_ESCAPE);
+        require(game.page==Page::District,"Backing out of the offer did not return to the street");
+        key('1');
+        arrive(Place::Gym);
+        key('E');
+        require(game.page==Page::Gym && !game.outside && game.serialize()==saved,
+                "The round trip changed the morning checkpoint");
+        report.note("PASS  Day one harbor, map, assisted route, visitor and return without a sale");
+    }
     void go(Page to) {
         for (int i=0;i<750 && game.page!=to;++i) advance();
         require(game.page==to,"A station route did not reach its destination");
@@ -413,6 +451,8 @@ public:
         key(VK_ESCAPE);
         require(game.page==Page::Gym,"Morning did not reach the gym");
         wait(81); capture("Gym",1440,810);
+        walkHarbor();
+        capture("GymReturn");
         float original=game.viewAngle;
         window.input.pointer(222,346);
         window.input.drag(true);

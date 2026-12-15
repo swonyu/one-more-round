@@ -111,6 +111,12 @@ int main(int argc,char** argv){
     click(g,464,1008);check(g.holdDialogue,"mouse hold");
     waitFrames(g,1800);
     check(g.story==0&&g.page==Page::Opening,"held line advanced");
+    Pose lead,partner;
+    for(int i=0;i<480;++i){
+        g.positionCast(lead,partner);
+        check(lead.move==Move::Intro&&lead.t>=.72f,"loose tape reappeared during a held line");
+        post(g);
+    }
     press.frame(g,1280,720);click(g,1476,1008);check(g.story==1,"mouse next");
     press.frame(g,1920,1080);click(g,1671,1008);check(g.page==Page::Morning,"mouse skip");
     post(g,LightHit);check(!g.holdDialogue,"auto disabled");

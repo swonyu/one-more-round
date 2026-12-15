@@ -449,7 +449,7 @@ struct Season {
         expect(Page::Epilogue,"last scene exit");
         check(game.serialize()==finished,"epilogue duplicated final payout");
         assets.print.frame(game, 1600, 900);
-        check(game.hotspots.size() == 2 && !assets.print.points.empty(), "epilogue controls");
+        check(game.hotspots.size() == 3 && game.menu().back().name == "WALK THE HARBOR" && !assets.print.points.empty(), "epilogue controls");
         tap(Accept);
         expect(Page::Credits, "credits");
         tap(ReturnTo);

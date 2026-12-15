@@ -1410,8 +1410,12 @@ Rig animate(const Person& who,const Pose& p) {
     float chin=-.042f-.114f*ready+.199f*flinch-.191f*guard-.196f*bow;
     if (introduction>0) {
         float pull=accent(t,.166f,.461f,.733f);
-        chin=mix(chin,-.123f-.046f*pull,introduction);
-        look=mix(look,combat?.079f:-.123f,introduction*.731f);
+        // The title gesture is about the last pull on the tape. In the
+        // tunnel the same gesture has a different eyeline, towards the ring.
+        const float watch=who.id==0&&!combat ? ramp(t,.716f,.56f) : 0.f;
+        const float dip=combat?-.123f-.046f*pull:-.261f-.105f*pull-.165f*watch;
+        chin=mix(chin,dip,introduction);
+        look=mix(look,combat?.079f:-.042f+.097f*pull,introduction*.731f);
     }
     rig.head=rig.trunk.shifted(0,.028f,.604f+.004f*breathing).rotated(
              -.882f*turnBody+look+.389f*collapse,
@@ -1636,10 +1640,73 @@ void blendCapture(Rig& result,const Rig& base,float t) {
     }
 }
 
+// Distance-based tread marks follow Motion.bin through flat support.
+// Leave room for Daigo's longer left step to reach toe-off.
+// Separate left and right marks retain the natural asymmetry of the stride.
+void plantStride(Rig& rig,const Person& who,const Pose& p) {
+    if (p.fighting || p.variant!=0 || (p.move!=Move::Walk && p.move!=Move::Run)) return;
+    constexpr V walk[]={{-.096f,.522f},{.025f,.461f}};
+    constexpr V run[]={{-.023f,.452f},{-.003f,.439f}};
+    const bool running=p.move==Move::Run;
+    const float stride=running?2.74f:1.56f;
+    const float gait=ramp(p.speed,.03f,.28f);
+    const float clip=p.captured?ramp(p.captureMix,.18f,.98f):0;
+    for (int i=0;i<2;++i) {
+        float phase=p.t+i*.5f;
+        phase-=std::floor(phase);
+        const float side=float(2*i-1);
+        Frame& shoe=rig.feet[i];
+        Chain& leg=rig.legs[i];
+        const V centre=shoe.at(0,.048f,-.082f);
+        const float on=running?ramp(phase,.009f,.080f)*ramp(phase,.331f,.259f):
+                               ramp(phase,.004f,.084f)*ramp(phase,.594f,.493f);
+        V mark=running?run[i]:walk[i];
+        mark.y-=phase*stride;
+        V offset=(mark-centre).xy()*on;
+        if (clip<1) {
+            // The procedural cycle has a longer flat stance. Ease the
+            // leading and trailing ends as the knee nears full extension.
+            float t=phase>.84f?phase-1:phase;
+            float stance=running?.361f:.57f;
+            float y=(stance*.5f-t)*stride;
+            float extra=std::max(0.f,std::abs(y)-.234f);
+            y-=std::copysign(extra*extra/(extra+(running?.193f:.115f)),y);
+            V step={side*.099f,y-side*.008f};
+            float planted=ramp(t,-.15f,0)*ramp(t,stance+.156f,stance);
+            offset=mix((step-centre).xy()*planted,offset,clip);
+        }
+        // Settle a slowing walk toward the idle stance. An airborne
+        // shoe retains clearance right up to the change to Rest.
+        if (!running && gait<1) {
+            const float gap=soleClearance(shoe);
+            const float amount=1-gait;
+            Frame level=Frame{shoe.o}.rotated(side*(i==0?.127f:.118f));
+            shoe=interpolate(shoe,level,amount);
+            shoe.o.z+=mix(gap,std::min(gap,.017f),amount)-soleClearance(shoe);
+        }
+        V rest={side*.111f*who.shape.shoulder,side*.059f};
+        offset=mix((rest-shoe.o).xy(),offset,gait);
+        if (gait>=1 && len2(offset)<1e-12f) continue;
+        V shift=(shoe.o-leg.a).xy()+offset;
+        const float upper=len(leg.a-leg.b),lower=len(leg.c-leg.b);
+        const float radius=std::sqrt(std::max(0.f,sq(upper+lower-.001f)-sq(shoe.o.z-leg.a.z)));
+        // Ease into extension for the longer procedural contact interval.
+        const float margin=.026f*(1-clip),excess=len(shift)-radius+margin;
+        if (excess>0) shift=unit(shift)*std::max(0.f,radius-sq(margin)/(margin+excess));
+        const V aim=unit(leg.c-leg.a),thigh=leg.b-leg.a;
+        const V pole=thigh-aim*dot(thigh,aim);
+        leg=reach(leg.a,leg.a.xy()+shift+up*shoe.o.z,pole,upper,lower);
+        shoe.o=leg.c;
+    }
+}
+
 // Captured positions already include stage placement. Convert them exactly
 // once into this fighter's working scale before dressing the moving skeleton.
 void retarget(Rig& rig, const Person& who, const Pose& p) {
-    if (!p.captured || !(p.captureMix>0)) return;
+    if (!p.captured || !(p.captureMix>0)) {
+        plantStride(rig,who,p);
+        return;
+    }
     const Rig basePose=rig;
     const Skeleton& data=*p.captured;
     const float scale=std::max(.0001f,who.shape.height*p.size);
@@ -1694,6 +1761,7 @@ void retarget(Rig& rig, const Person& who, const Pose& p) {
         }
     }
     if (p.captureMix<1) blendCapture(rig,basePose,p.captureMix);
+    plantStride(rig,who,p);
 }
 
 // A parallel-transport frame keeps both sides of the elbow and knee connected
@@ -2141,6 +2209,13 @@ void nativeShoulder(Mesh& m,const Person& who,const Rig& rig,int i,
         const float groove=ridge(cs-.52f+.18f*t,.196f)+.79f*ridge(-cs-.56f,.232f);
         const float sculpt=head*(.0051f*belly-.0033f*groove-.003f*bump(t-.17f-.15f*sq(cs),.12f));
         p+=normal*(belly*sculpt);
+        // Taper the front and rear heads of the deltoid into the upper arm.
+        // Leave the short spans at the armpit and the native return alone.
+        const float exposed=ramp(high,-.14f,.58f)*ramp(dot(span,curve.humerus),.067f,.170f);
+        const float divide=bump(cs-.25f-.56f*t,.28f)+.74f*bump(cs+.30f+.48f*t,.31f);
+        const float taper=bump(t-.14f-.09f*sq(cs),.19f);
+        const float relief=.0032f*belly-(.007f+.0018f*sq(cs))*taper-.0031f*divide;
+        p+=direction*(mass*exposed*ramp(t,0,.235f)*ramp(t,.76f,.34f)*relief);
         Paint skin=tone(who.skin,.789f+5*sculpt-.072f*sq(t)-.042f*clamp(-high));
         skin.gloss=-.594f+.065f*belly*head;
         return Point{p,skin};
@@ -3186,7 +3261,7 @@ void trouser(Mesh& m,const Person& who,const Rig& rig,int i) {
 // The boot flexes at the ankle. Its rubber sole follows the recorded foot
 // whilst the padded leather cuff tilts with the shin and stays inside the
 // trouser cuff, even on toe-off. All dimensions are in local metres.
-void shoes(Mesh& m,const Person& who,const Frame& f,int i,V shin={},float other=.32f) {
+void shoes(Mesh& m,const Person& who,const Frame& f,int i,V shin={},float other=.32f,const Pose* pose=nullptr) {
     const int n=who.density(8,12,20);
     const float side=float(2*i-1);
     const bool light=who.id==1 || who.id==6;
@@ -3230,7 +3305,37 @@ void shoes(Mesh& m,const Person& who,const Frame& f,int i,V shin={},float other=
     for(size_t j=start;j<m.v.size();++j) gap=std::min(gap,m.v[j].p.z);
     float support=gap>0?ramp(gap-other,.009f,.001f):1;
     float settle=gap*ramp(gap,.027f,.012f)*support;
+    // The feet can straddle a curb. Offset the lower leather with the
+    // rubber so the ankle stays joined. Leave the leg and swing intact.
+    if (pose && pose->ground && gap<.043f) {
+        const float scale=std::max(.0001f,who.shape.height*pose->size);
+        const float radius=.001f+.068f*pose->speed;
+        float flat=-1,contact=-1;
+        // Sample the flat tread and the outer bevel, including the tip.
+        const size_t edge=start+2*size_t(n+1);
+        for (size_t j=start;j<edge;++j) {
+            const V v=m.v[j].p;
+            const V world=pose->pos+local(v,pose->angle)*scale;
+            const float floor=(pose->ground(world,radius)-pose->pos.z)/scale;
+            flat=std::max(flat,-v.z);
+            contact=std::max(contact,floor-v.z);
+        }
+        settle-=(contact-flat)*ramp(gap,.043f,.012f);
+    }
     for(size_t j=start;j<m.v.size();++j) m.v[j].p.z-=settle;
+    if(pose && pose->treads){
+        // Derive both centres from this frame's actual tread ring. Capture the
+        // local curb correction, including toe-off, without moving the pose.
+        const float scale=pose->size*who.shape.height;
+        auto centre=[&](float y) {
+            const V v=f.at(0,y,base[0].h)-up*settle;
+            return pose->pos+local(v,pose->angle)*scale;
+        };
+        const auto& tread=base[0];
+        const float span=tread.d-tread.w;
+        (*pose->treads)[2*i]=centre(tread.offset-span);
+        (*pose->treads)[2*i+1]=centre(tread.offset+span);
+    }
     constexpr Section upper[]={{-.061f,.057f,.136f,.049f,.004f},
         {-.048f,.057f,.135f,.049f,.006f},{-.034f,.056f,.128f,.045f,.001f},
         {-.019f,.055f,.115f,.039f,-.006f},{-.003f,.052f,.094f,.022f,-.012f},
@@ -3296,7 +3401,7 @@ void fighter(Mesh& m, const Person& who, const Rig& rig, const Pose& p) {
         trouser(m,who,rig,i);
         auto shoeStart=m.v.size();
         V shin=unit(rig.legs[i].b-rig.legs[i].c);
-        shoes(m,who,rig.feet[i],i,shin,soleClearance(rig.feet[1-i]));
+        shoes(m,who,rig.feet[i],i,shin,soleClearance(rig.feet[1-i]),&p);
         anchor(m,shoeStart,rig.feet[i],true);
         forearm(m,who,rig,i);
         fist(m,who,rig,i);

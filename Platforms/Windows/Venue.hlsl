@@ -54,6 +54,34 @@ Sample SceneVS(Vertex p)
 
 // An oblique orthographic projection onto the floor. The top clipping plane
 // follows the room ceiling so roof panels cannot block indoor light rigs.
+// Screen-space occlusion loses one side of the boot at the bottom of the
+// frame. A capsule along the sole covers the missing near-field sky shadow.
+// As a foot lifts the occlusion spreads and weakens independently of its mate.
+float treadOcclusion(float3 p, float3 a, float3 b)
+{
+    float3 axis=b-a;
+    float k=saturate(dot(p.xy-a.xy,axis.xy)/max(.0001,dot(axis.xy,axis.xy)));
+    float3 d=a+axis*k-p;
+    float air=max(d.z,0.);
+    float lateral=dot(d.xy,d.xy);
+    float narrow=.057+.32*air;
+    float broad=.172+.54*air;
+    float contact=.78*exp2(-lateral/(narrow*narrow)-air*31.);
+    float penumbra=.36*exp2(-lateral/(broad*broad)-air*7.);
+    return saturate((contact+penumbra)*(1.-smoothstep(.014,.052,-d.z)));
+}
+float groundVisibility(float3 p, float up)
+{
+    if(Treads[0].w<.5 || p.z>.065 || up<.35) return 1.;
+    float2 delta=p.xy-.25*(Treads[0].xy+Treads[1].xy+Treads[2].xy+Treads[3].xy);
+    float r2=dot(delta,delta);
+    if(r2>1.69) return 1.;
+    float first=treadOcclusion(p,Treads[0].xyz,Treads[1].xyz);
+    float second=treadOcclusion(p,Treads[2].xyz,Treads[3].xyz);
+    float body=.18*exp2(-r2*4.1);
+    return (1.-.84*first)*(1.-.84*second)*(1.-body);
+}
+
 float3 shadowProjection(float3 p, float4 tile)
 {
     float2 onMat = p.xy - p.z * (Key.xy / Key.z);
@@ -194,6 +222,7 @@ SurfaceOutput ScenePS(Sample p)
     float edge = pow(saturate(1-dot(face,v)),3.0);
     float rim = saturate(dot(face,normalize(-Across.xyz + .82*Rise.xyz)));
     color += edge*rim*(.06+.21*skin)*float3(.67,.84,1)*(1-gallery);
+    if(Rise.w>=4.)color *= groundVisibility(p.world,face.z);
     color += emission;
     float fog = 1 - exp2(-max(0,dist-5.0)*Fog.w);
     color = lerp(color,Fog.rgb,fog);

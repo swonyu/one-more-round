@@ -69,12 +69,16 @@ struct FPerformanceSource final : FAnimNode_Base {
 struct FPortraitRig final : FAnimNode_RigLogic {
     struct FShift { FCompactPoseBoneIndex Bone; FVector Local; };
     TArray<FShift,TInlineAllocator<28>> Shifts;
+    static constexpr int32 ContourBones=16;
+    TArray<FShift,TInlineAllocator<ContourBones>> Contours;
     float BrowShelfCm=0.f;
+    float MoriContour=0.f;
     void CacheBones_AnyThread(const FAnimationCacheBonesContext& Context) override {
         FAnimNode_RigLogic::CacheBones_AnyThread(Context);
         Shifts.Reset();
+        Contours.Reset();
         const auto& Bones=Context.AnimInstanceProxy->GetRequiredBones();
-        auto Add=[&](const TCHAR* Name,double Depth){
+        auto Store=[&](auto& List,const TCHAR* Name,const FVector& Rest){
             const int32 Index=Bones.GetReferenceSkeleton().FindBoneIndex(FName(Name));
             if(Index<0)return;
             const auto Bone=Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Index));
@@ -82,8 +86,10 @@ struct FPortraitRig final : FAnimNode_RigLogic {
             FTransform Parent=FTransform::Identity;
             for(auto P=Bones.GetParentBoneIndex(Bone);P.GetInt()!=INDEX_NONE;P=Bones.GetParentBoneIndex(P))
                 Parent=Parent*Bones.GetRefPoseTransform(P);
-            const FVector Offset=Parent.InverseTransformVector(FVector(0,-Depth,0));
-            Shifts.Add(FShift{Bone,Offset});
+            List.Add(FShift{Bone,Parent.InverseTransformVector(Rest)});
+        };
+        auto Add=[&](const TCHAR* Name,double Depth){
+            Store(Shifts,Name,FVector(0,-Depth,0));
         };
         // Leave the lateral nose bridge and ForeheadInA3 fixed.
         // They share weights with fine inner-corner lid triangles.
@@ -114,12 +120,39 @@ struct FPortraitRig final : FAnimNode_RigLogic {
         Add(TEXT("FACIAL_R_ForeheadOutA1"),0.085);
         Add(TEXT("FACIAL_L_ForeheadOutA2"),0.160);
         Add(TEXT("FACIAL_R_ForeheadOutA2"),0.160);
+        // Daigo's close mesh only. Offsets are millimetres in the resting head
+        // frame. Jaw descendants keep following the animated jaw.
+        if(Context.AnimInstanceProxy->GetLODLevel()!=0)return;
+        auto Contour=[&](const TCHAR* Name,double X,double Y,double Z){
+            Store(Contours,Name,FVector(X,Y,Z)*.1);
+        };
+        Contour(TEXT("FACIAL_L_CheekLower1"),-1.55,-1.95,0);
+        Contour(TEXT("FACIAL_R_CheekLower1"),1.55,-1.95,0);
+        Contour(TEXT("FACIAL_L_CheekLower2"),-2.35,-1.40,0);
+        Contour(TEXT("FACIAL_R_CheekLower2"),2.35,-1.40,0);
+        Contour(TEXT("FACIAL_L_12IPV_NasolabialB4"),-0.70,-1.35,0);
+        Contour(TEXT("FACIAL_R_12IPV_NasolabialB4"),0.70,-1.35,0);
+        Contour(TEXT("FACIAL_L_12IPV_NasolabialB7"),-0.40,-0.80,0);
+        Contour(TEXT("FACIAL_R_12IPV_NasolabialB7"),0.40,-0.80,0);
+        Contour(TEXT("FACIAL_L_12IPV_ChinS4"),-0.65,0,-0.40);
+        Contour(TEXT("FACIAL_R_12IPV_ChinS4"),0.65,0,-0.40);
+        Contour(TEXT("FACIAL_L_Chin2"),-0.24,0.75,-0.44);
+        Contour(TEXT("FACIAL_R_Chin2"),0.24,0.75,-0.44);
+        Contour(TEXT("FACIAL_L_Chin3"),-0.30,0.95,-1.00);
+        Contour(TEXT("FACIAL_R_Chin3"),0.30,0.95,-1.00);
+        Contour(TEXT("FACIAL_C_Chin2"),0,0.85,-0.45);
+        Contour(TEXT("FACIAL_C_Chin3"),0,1.10,-1.10);
+        if(Contours.Num()!=ContourBones)Contours.Reset();
     }
     void Evaluate_AnyThread(FPoseContext& Output) override {
         FAnimNode_RigLogic::Evaluate_AnyThread(Output);
         if(BrowShelfCm>0.f){
             for(const auto& S:Shifts)
                 Output.Pose[S.Bone].AddToTranslation(S.Local*BrowShelfCm);
+        }
+        if(MoriContour>0.f&&Output.AnimInstanceProxy->GetLODLevel()==0){
+            for(const auto& S:Contours)
+                Output.Pose[S.Bone].AddToTranslation(S.Local*MoriContour);
         }
     }
 };
@@ -134,6 +167,7 @@ struct FPerformanceProxy final : FAnimInstanceProxy {
         FAnimInstanceProxy::PreUpdate(Instance,Dt);
         Face.In=static_cast<URoundPerformance*>(Instance)->Expression;
         Solve.BrowShelfCm=Face.In.BrowShelfCm;
+        Solve.MoriContour=FMath::Clamp(Face.In.MoriContour,0.f,1.f);
     }
 };
 }

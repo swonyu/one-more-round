@@ -80,6 +80,73 @@ bool MoriSkin(USkeletalMeshComponent* Head,bool Trace){
     }
     return false;
 }
+// Keep the face, body and generated upper arm on the same material response.
+// Reusing the assembled maps preserves pores and wrinkle masks as the actor moves.
+UMaterialInstanceDynamic* TrainingSkin(USkeletalMeshComponent* Part,bool FacePart,bool Trace){
+    if(!IsValid(Part))return nullptr;
+    const FName Role=FacePart?FName(TEXT("MI_Mori_Portrait_VT")):FName(TEXT("MI_Body_Baked_VT"));
+    auto* Prototype=ReadAsset<UMaterialInstance>(FacePart?
+        TEXT("/Game/MetaHumans/Daigo/Face/Materials"):TEXT("/Game/MetaHumans/Daigo/Body/Materials"),
+        FacePart?TEXT("MI_Tideway_Face_VT"):TEXT("MI_Tideway_Body_VT"));
+    auto Decline=[&](const TCHAR* Why)->UMaterialInstanceDynamic*{
+        if(Trace)UE_LOG(LogTideway,Display,TEXT("OMR skin fallback %s reason %s"),*Role.ToString(),Why);
+        return nullptr;
+    };
+    if(!Prototype)return Decline(TEXT("prototype"));
+    for(int32 Slot=0;Slot<Part->GetNumMaterials();++Slot){
+        auto* Original=Cast<UMaterialInstance>(Part->GetMaterial(Slot));
+        if(!Original||Original->GetFName()!=Role)continue;
+        if(!Original->Parent||Original->Parent!=Prototype->Parent||Original->TextureParameterValues.IsEmpty()||
+           Original->TextureParameterValues.Num()!=Prototype->TextureParameterValues.Num())return Decline(TEXT("parent or count"));
+        for(const auto& Map:Original->TextureParameterValues){
+            if(!Map.IsValid()||!Prototype->TextureParameterValues.ContainsByPredicate([&](const auto& Entry){
+                return Map.ParameterInfo==Entry.ParameterInfo&&Map.ParameterValue==Entry.ParameterValue;
+            }))return Decline(TEXT("texture identity"));
+        }
+        if(!Prototype->CheckMaterialUsage(MATUSAGE_SkeletalMesh))return Decline(TEXT("skeletal usage"));
+#if WITH_EDITOR
+        if(Trace)Prototype->EnsureIsComplete();
+#endif
+        float Value=0;
+        if(!Prototype->IsComplete())return Decline(TEXT("shader still compiling"));
+        if(!Prototype->GetScalarParameterValue(FMaterialParameterInfo(TEXT("Roughness Global Multiply Post-Bake")),Value))
+            return Decline(TEXT("no roughness parameter"));
+        if(!FMath::IsNearlyEqual(Value,FacePart?.93f:.905f,.002f))return Decline(TEXT("unexpected roughness"));
+        auto* Live=UMaterialInstanceDynamic::Create(Prototype,Part);
+        if(!Live)return Decline(TEXT("dynamic material creation"));
+        Part->SetMaterial(Slot,Live);
+        if(Part->GetMaterial(Slot)!=Live)return Decline(TEXT("slot rejected material"));
+        if(Trace)UE_LOG(LogTideway,Display,TEXT("OMR training skin %s slot %d maps %d roughness %.3f"),
+            *Prototype->GetName(),Slot,Prototype->TextureParameterValues.Num(),Value);
+        return Live;
+    }
+    return Decline(TEXT("slot name"));
+}
+#if !UE_BUILD_SHIPPING
+void ReportSkin(USkeletalMeshComponent* Part,UMaterialInstanceDynamic* Live,const TCHAR* Name){
+    if(!Part||!Live)return;
+    float Rough=0.f;
+    if(!Live->GetScalarParameterValue(FMaterialParameterInfo(TEXT("Roughness Global Multiply Post-Bake")),Rough)){
+        UE_LOG(LogTideway,Warning,TEXT("OMR wear %s unreadable scalar"),Name);
+        return;
+    }
+    for(int32 Slot=0;Slot<Part->GetNumMaterials();++Slot){
+        if(Part->GetMaterial(Slot)!=Live)continue;
+        UE_LOG(LogTideway,Display,TEXT("OMR wear %s slot %d active %.4f"),Name,Slot,Rough);
+        return;
+    }
+    UE_LOG(LogTideway,Warning,TEXT("OMR wear %s lost its material slot"),Name);
+}
+#endif
+void Exertion(FRoundActorFace& Person,float Amount){
+    const int32 Step=FMath::RoundToInt(FMath::Clamp(Amount,0.f,1.f)*48.f);
+    if(Step==Person.WetStep)return;
+    Person.WetStep=Step;
+    const float Factor=float(Step)/48.f;
+    static const FName Wet(TEXT("Roughness Global Multiply Post-Bake"));
+    if(IsValid(Person.FaceSkin))Person.FaceSkin->SetScalarParameterValue(Wet,FMath::Lerp(.93f,.795f,Factor));
+    if(IsValid(Person.BodySkin))Person.BodySkin->SetScalarParameterValue(Wet,FMath::Lerp(.905f,.736f,Factor));
+}
 void Install(FRoundSession& Session,int Id){
     auto& Person=Session.Faces[Id];
     Person.Attempted=true;
@@ -110,6 +177,10 @@ void Install(FRoundSession& Session,int Id){
         const bool Applied=MoriSkin(Component,Session.IsCheck);
         if(!Applied&&Session.IsCheck)UE_LOG(LogTideway,Display,TEXT("OMR Mori skin kept original bake"));
     }
+    // The first animation update may create instances for expression curves.
+    // Bind the verified portrait while its authored slot is still unambiguous.
+    const bool Training=Mori&&!FParse::Param(FCommandLine::Get(),TEXT("OMRDry"));
+    if(Training)Person.FaceSkin=TrainingSkin(Component,true,Session.IsCheck);
     Component->SetDisablePostProcessBlueprint(true);
     Component->SetAnimInstanceClass(URoundPerformance::StaticClass());
     Component->SetCastShadow(true);
@@ -151,7 +222,7 @@ void Install(FRoundSession& Session,int Id){
             const auto& Profile=Asset->GetHairGroupsRendering()[0].GeometrySettings;
             const float Width=Profile.HairWidth_Override?Profile.HairWidth:0.f;
             // Leave cheek stubble lighter than the short moustache.
-            const float Target=Lip?.0235f:Jaw?.0116f:Mori?.023f:Id==0?.017f:.015f;
+            const float Target=Lip?.027f:Jaw?.0148f:Mori?.023f:Id==0?.017f:.015f;
             if(Width<Target)Groom->SetHairWidth(Target);
             if((Lip||Jaw)&&Session.IsCheck)UE_LOG(LogTideway,Display,
                 TEXT("OMR Mori %s source %.5f now %.5f forceCards %d"),
@@ -187,7 +258,7 @@ void Install(FRoundSession& Session,int Id){
             if(auto* Dye=UMaterialInstanceDynamic::Create(Wanted,Groom)){
                 const bool Accent=Mori&&(Lip||Jaw||HeroBrow||Scalp);
                 const float Melanin=Accent?(Jaw?.93f:.977f):Pigment[Id];
-                const float Roughness=Accent?(Scalp?.535f:.57f):(Scalp?.445f:.485f);
+                const float Roughness=Accent?(Scalp?.581f:.595f):(Scalp?.445f:.485f);
                 const float White=Accent?(Jaw?.038f:Scalp?.006f:0.f):Silver[Id];
                 Dye->SetScalarParameterValue(TEXT("hairMelanin"),Melanin);
                 Dye->SetScalarParameterValue(TEXT("HairRoughness"),Roughness);
@@ -195,7 +266,13 @@ void Install(FRoundSession& Session,int Id){
                 Dye->SetScalarParameterValue(TEXT("WhiteAmount"),White);
                 Dye->SetScalarParameterValue(TEXT("MelaninVariationFine"),.064f);
                 Dye->SetScalarParameterValue(TEXT("MelaninVariationRough"),.083f);
+                if((Jaw||Lip)&&Wanted==Brows){
+                    Dye->SetScalarParameterValue(TEXT("OpacityNear"),.98f);
+                    Dye->SetScalarParameterValue(TEXT("OpacityFar"),.54f);
+                    Dye->SetScalarParameterValue(TEXT("RootFade"),.53f);
+                }
                 if(Accent&&Wanted==Fibers){
+                    Dye->SetScalarParameterValue(TEXT("SpecFront"),Scalp?.31f:.39f);
                     Dye->SetScalarParameterValue(TEXT("RoughnessVariation"),.16f);
                     Dye->SetScalarParameterValue(TEXT("Spec0"),.34f);
                     Dye->SetScalarParameterValue(TEXT("Spec1"),.52f);
@@ -209,6 +286,7 @@ void Install(FRoundSession& Session,int Id){
     if(Id==0)InstallMoriLocks(Session,Component,Mori);
     Session.Story.faces[Id].external=true;
     InstallRingArms(Session,Id,Name);
+    if(Training)Person.BodySkin=TrainingSkin(Person.Arms,false,Session.IsCheck);
     if(Id==0)Session.Story.useLeadFace=true;
     UE_LOG(LogTideway,Display,TEXT("OMR %s binding loaded, grooms %d, animation %s"),
         *Name,Person.Hair.Num(),*GetNameSafe(Component->GetAnimInstance()));
@@ -244,6 +322,18 @@ void FRoundSession::AnimateFaces(){
             Person.Shown=Live;
         }
         if(!Live){PoseRingArms(*this,i,false,0);continue;}
+        if(i==0&&(Person.FaceSkin||Person.BodySkin)){
+            const bool Boxing=Scene==Page::Ring||Scene==Page::Break||Scene==Page::Verdict;
+            float Work=Boxing?.18f+.56f*clamp(Story.bout.actionTime/45.f)+.26f*Pose.fatigue:
+                Scene==Page::Lesson?.4f:Scene==Page::District?.1f:Scene==Page::Walkout?.18f:0.f;
+            Exertion(Person,Work);
+#if !UE_BUILD_SHIPPING
+            if(IsCheck&&(Frames==48||Frames==390||Frames%300==0)){
+                ReportSkin(Person.Mesh,Person.FaceSkin,TEXT("face"));
+                ReportSkin(Person.Arms,Person.BodySkin,TEXT("body"));
+            }
+#endif
+        }
         const auto& Frame=Pose.frame;
         const FVector Origin=Point(Frame.origin)*100.;
         FQuat Rotation=FRotationMatrix::MakeFromXY(-Point(Frame.x),Point(Frame.y)).ToQuat();
@@ -275,11 +365,20 @@ void FRoundSession::AnimateFaces(){
             X.Speech=Story.speaker()==i?Story.jawWeight():0;
             X.Press=Exert?.21f:X.Speech>.003f?.008f:.064f;
             X.Smile=Pose.move==Move::Win?.54f:0.f;
-            X.LookDown=i==0&&Scene==Page::Opening?.17f:.004f;
+            X.LookDown=.004f;
+            if(i==0&&Scene==Page::Opening){
+                // Stay with the wrap until the final pull eases, then look up
+                // before the cut. The memory of Ren has its own eyeline.
+                const bool WatchingWrap=Story.story==0&&Pose.move==Move::Intro;
+                const float Phase=clamp(Story.sceneAge()/Story.shotDuration());
+                X.LookDown=WatchingWrap?.17f+.43f*(1.f-smooth(clamp((Phase-.61f)/.33f))):.17f;
+            }
             X.Side=.035f*FMath::Sin(Time*1.23f);
             // Lift the resting lids for dialogue. Impacts, exertion and blinks
             // override this expression before the DNA solve on the animation task.
             static const bool NeutralShelf=FParse::Param(FCommandLine::Get(),TEXT("OMRNeutralShelf"));
+            // Ease back to the shared silhouette before the next face LOD.
+            X.MoriContour=i==0&&Tier==0&&MoriPortrait()?1.f-smooth(clamp((Distance-3.35f)/1.25f)):0.f;
             X.BrowShelfCm=NeutralShelf?0.f:(i==2?.315f:i==0?.26f:0.f)*
                 (1.f-smooth(clamp((Distance-3.6f)/1.2f)));
             const bool Aya=i==2;

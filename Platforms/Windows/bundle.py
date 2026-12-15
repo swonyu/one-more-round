@@ -1,6 +1,7 @@
 """Package the x64 companion. Includes only the player and the player-facing documentation."""
 import argparse
 import hashlib
+from io import BytesIO
 from pathlib import Path
 import struct
 import tempfile
@@ -10,6 +11,19 @@ ROOT = Path(__file__).resolve().parent
 PROJECT = ROOT.parents[1]
 APP = 'One More Round.exe'
 PREFIX = 'One More Round/'
+
+
+def digest_stream(stream, output=None):
+    value = hashlib.sha256()
+    size = 0
+    for block in iter(lambda: stream.read(512 * 1024), b''):
+        value.update(block)
+        size += len(block)
+        if output is not None:
+            output.write(block)
+    if not size:
+        raise ValueError('Empty distribution file')
+    return value.hexdigest()
 
 
 def package(folder, destination):
@@ -41,19 +55,20 @@ def package(folder, destination):
         scratch = Path(t) / 'check.zip'
         with zipfile.ZipFile(scratch, 'w', zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
             for name, source in files.items():
-                data = source.read_bytes() if isinstance(source, Path) else source
-                if not data:
-                    raise ValueError('Empty input '+name)
-                hashes[name] = hashlib.sha256(data).hexdigest()
-                archive.writestr(PREFIX + name, data)
-            archive.writestr(PREFIX + 'SHA256SUMS.txt', ''.join(
-                f'{value}  {name}\r\n' for name, value in sorted(hashes.items())))
+                with source.open('rb') if isinstance(source, Path) else BytesIO(source) as inp:
+                    with archive.open(PREFIX + name, 'w') as out:
+                        hashes[name] = digest_stream(inp, out)
+            manifest = ''.join(f'{value}  {name}\r\n' for name, value in sorted(hashes.items())).encode('utf-8')
+            archive.writestr(PREFIX + 'SHA256SUMS.txt', manifest)
         with zipfile.ZipFile(scratch) as archive:
             if len(archive.namelist()) != len(files)+1:
                 raise ValueError('Archive has extra or missing entries')
+            if archive.read(PREFIX + 'SHA256SUMS.txt') != manifest:
+                raise ValueError('Archive manifest mismatch')
             for name, digest in hashes.items():
-                if hashlib.sha256(archive.read(PREFIX + name)).hexdigest() != digest:
-                    raise ValueError('Archive mismatch '+name)
+                with archive.open(PREFIX + name) as content:
+                    if digest_stream(content) != digest:
+                        raise ValueError('Archive mismatch '+name)
         # Never clobber the last known good build.
         if destination.exists():
             raise FileExistsError(destination)

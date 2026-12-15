@@ -106,7 +106,7 @@ void Press::overlayMenu(Game& g){
     if(paused){
         corner(*this,"ONE MORE ROUND","PAUSED");
         type("TIME OUT",105,220,96,F::Display,chalk,-1.4f,0,559);
-        type(g.exhibition?"EXHIBITION":"DAY "+two(g.day()+1)+"    "+upper(g.contract().chapter),110,366,19,F::Body,red,2,0,543);
+        type(g.sunday()?"SUNDAY    /    YOKOHAMA":g.exhibition?"EXHIBITION":"DAY "+two(g.day()+1)+"    "+upper(g.contract().chapter),110,366,19,F::Body,red,2,0,543);
         choices(g,111,465,509,g.practicePause()?66.f:74.f);
         back(*this,g,112,974);
         if(g.saveFailed)type((g.careerDirty||g.configDirty)?"Save failed. Keep the game open to retry.":"Save unavailable. Check storage before playing.",
@@ -116,6 +116,7 @@ void Press::overlayMenu(Game& g){
             type("Landed "+number(who.landed)+"     Guards "+number(who.guards)+"     Slips "+number(who.slips),
                  110,890,18,F::Body,ash,0,0,540);
         }
+        else if(g.sunday())type("Run times last until you leave the harbor.",110,887,17,F::Body,ash,0,0,556);
         else if(!g.exhibition)type(g.careerDirty?"Saving progress…":"Progress saved at your last checkpoint.",110,887,17,F::Body,ash,0,0,556);
         return;
     }
@@ -151,23 +152,32 @@ void Press::overlayMenu(Game& g){
     }
     if(guide){
         corner(*this,"HOW TO PLAY",g.padMode?(g.psIcons()?"PLAYSTATION":"CONTROLLER"):"KEYBOARD",111,76);
-        const int n=g.guide;
+        const int n=g.sunday()?3:g.guide;
         if(n==3){
             type("THE HARBOR",105,153,84,F::Display,chalk,-1,0,925);
             const char* labels[]={"Explore or open map","Mark a route","Walk there or stop","Run","Tideway Gym","Today's visit","Tonight's fight"};
             const char* keys[]={"TAB","ENTER","J","SHIFT","1","2","5"};
             const char* pads[]={"Y","A","X","LB","UP","LEFT","RB"};
             const char* sony[]={"TRIANGLE","CROSS","SQUARE","L1","UP","LEFT","R1"};
+            const char* sundayLabels[]={"Harbor map","Mark a route","Walk there or stop","Run","Visit","Bay Lookout","Pause or leave"};
             for(int i=0;i<7;++i){
                 float y=300+i*71;
                 rule(*this,110,y,732);
-                type(upper(labels[i]),112,y+24,cap(g,21),F::Condensed,chalk,1);
-                type(g.padMode?(g.psIcons()?sony[i]:pads[i]):keys[i],834,y+24,cap(g,19),F::Condensed,red,.9f,1,244);
+                type(upper(g.sunday()?sundayLabels[i]:labels[i]),112,y+24,cap(g,21),F::Condensed,chalk,1);
+                const char* key=g.padMode?(g.psIcons()?sony[i]:pads[i]):keys[i];
+                if(g.sunday()&&i>=4)key=i==5?(g.padMode?"RIGHT":"3"):keyFor(i==4?Use:PauseGame,g.padMode,g.psIcons());
+                type(key,834,y+24,cap(g,19),F::Condensed,red,.9f,1,244);
             }
             rule(*this,110,797,732);
-            type("BEFORE THE BELL",1040,316,42,F::Condensed,red,1);
-            float y=desc(*this,g,"One neighbor has a job for you each day. Take the pay or help out for extra focus in tonight’s fight. You still have both classes.",1040,410,662,21);
-            desc(*this,g,"Bay Lookout starts a timed run. Reach four gates on foot for extra stamina. Use the map to stop, or pause the game to rest.",1040,y+32,662,21);
+            if(g.sunday()){
+                type("SUNDAY",1040,316,42,F::Condensed,red,1);
+                float y=desc(*this,g,"Visit any doorway on the map. Move to take over a guided walk. To leave, pause and choose Back to the ending.",1040,410,662,21);
+                desc(*this,g,"Meet Ren at Bay Lookout for a timed run. Pass all four gates on foot or stop the run on the map. Your best time lasts until you leave.",1040,y+32,662,21);
+            }else{
+                type("BEFORE THE BELL",1040,316,42,F::Condensed,red,1);
+                float y=desc(*this,g,"One neighbor has a job for you each day. Take the pay or help out for extra focus in tonight’s fight. You still have both classes.",1040,410,662,21);
+                desc(*this,g,"Bay Lookout starts a timed run. Reach four gates on foot for extra stamina. Use the map to stop, or pause the game to rest.",1040,y+32,662,21);
+            }
             choices(g,114,854,478,66,2);
             back(*this,g,112,974);
             return;

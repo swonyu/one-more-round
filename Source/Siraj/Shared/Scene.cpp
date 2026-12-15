@@ -188,6 +188,9 @@ void Game::renderPeople(){
     hero.speed=clamp(len(velocity)/4.6f);hero.t=stride;
     if(hero.speed>.03f)hero.move=hero.speed>.73f?Move::Run:Move::Walk;
     if(outside){
+        hero.pos.z=streetHeight(walking,.18f);
+        hero.ground=streetHeight;
+        hero.treads=&treads;
         add(hero);districtPeople();
         if(visit().place==Place::Lookout){
             const auto& rail=landmark(Place::Lookout);

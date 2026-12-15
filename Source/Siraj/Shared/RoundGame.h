@@ -176,7 +176,9 @@ struct Game {
     void districtPeople();
     void closeMap();
     void streetView();
-    const Stop& visit()const {return visits[day()];}
+    bool sunday()const {return outside&&career.completed;}
+    int harborBest()const {return sunday()?street.sundayBest:career.bestRun;}
+    const Stop& visit()const;
     bool trainingRoute()const {return outside&&street.timed();}
     View camera;
     int worldVersion=0,saveVersion=0;
@@ -188,6 +190,7 @@ struct Game {
     // The renderer opts in only after its replacement has been made resident.
     bool useLeadFace=false,leadVisible=false;
     HeadFrame leadFrame{};
+    std::array<V,4> treads{};
     Move leadMove=Move::Rest;
     float leadPhase=0,leadFatigue=0,leadTime=0,leadFlash=0;
     MotionLibrary captures;
@@ -233,7 +236,7 @@ struct Game {
     void conclude(int winner,bool knockout);
     void pay();
     void settle();
-    void finishSeason();
+    void finishSeason(bool replay=true);
     int finishBranch()const;
     int lastPartner()const;
     const char* lastPlace()const;

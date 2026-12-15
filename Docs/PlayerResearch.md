@@ -33,6 +33,14 @@ The [Kamurocho discussion](https://www.reddit.com/r/yakuzagames/comments/1qrl3xq
 
 A useful test is to walk to Pier Nine with directions enabled and then ask someone to get back without them. Note the exact corner where they hesitate. That corner needs a stronger landmark.
 
+### What happens on Sunday
+
+[A Yakuza 0 player facing the last fight](https://www.reddit.com/r/yakuzagames/comments/1u1gdbi/can_i_still_do_my_completion_list_after_finishing/) wanted to know whether they could come back for unfinished business. [Another player wanted to return to a particular neighborhood](https://www.reddit.com/r/yakuzagames/comments/1cqwax0/). [A Sifu player who had finished the story](https://www.reddit.com/r/SifuGame/comments/1skbu6x/just_beat_yang_what_should_i_do_next/) still wanted a way to improve.
+
+Give Daigo an optional morning off after the final. Let the player return to familiar people, hear what changed, or take another run along the quay. A Sunday time belongs to that walk. Keep the original six nights, earnings and result intact. A player whose gym closed should be able to go past the shutter without stepping into a working gym.
+
+Ask someone who lost the gym to find the lookout and come back to the ending. Check whether the neighbors remember what happened. Ask where they expect a new run time to appear. If they expect the record to survive a restart, make the session boundary clearer.
+
 ## The man behind the gym
 
 A [patientgamers review](https://www.reddit.com/r/patientgamers/comments/xzql0t) describes the emotional pull of spending time with characters in a Japanese city. In [r/gamedesign](https://www.reddit.com/r/gamedesign/comments/1szf4au/when_designing_narrative_systems_how_do_you/), players and designers discuss seeing the results of earlier decisions. Give Ren a specific habit from his first class and bring it back in the final. Winning the Port Crown and keeping the gym should answer different questions. The player can lose one and still accomplish the other.

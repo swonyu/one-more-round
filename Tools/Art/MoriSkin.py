@@ -44,4 +44,46 @@ def build():
     ue.log('MORI portrait skin saved '+dest)
 
 
+def game_skin(source_path, dest_path, face):
+    """These optional instances keep every texture reference owned by the assembled character."""
+    if not assets.does_asset_exist(source_path):
+        return
+    skin=assets.load_asset(source_path)
+    if not isinstance(skin,ue.MaterialInstanceConstant):
+        raise TypeError('Expected a MetaHuman bake')
+    prototype=assets.load_asset(dest_path) if assets.does_asset_exist(dest_path) else assets.duplicate_asset(source_path,dest_path)
+    if not prototype or prototype==skin or prototype.get_editor_property('parent')!=skin.get_editor_property('parent'):
+        raise RuntimeError('Incompatible training material')
+    flag='Use Global Adjustments Post-Bake'
+    if not materials.set_material_instance_static_switch_parameter_value(prototype,flag,True):
+        raise RuntimeError('This shader has no global adjustment layer')
+    knobs={
+        'Roughness Global Multiply Post-Bake':.93 if face else .905,
+        'Specular Global Multiply Post-Bake':1.03 if face else 1.07,
+        'Normal Global Strength Post-Bake':1.04 if face else 1.11,
+        'Basecolor Global Value Post-Bake':.94 if face else .955,
+    }
+    for name,value in knobs.items():
+        if not materials.set_material_instance_scalar_parameter_value(prototype,name,value):
+            raise RuntimeError('Missing training parameter '+name)
+    materials.update_material_instance(prototype)
+    if not materials.get_material_instance_static_switch_parameter_value(prototype,flag):
+        raise RuntimeError('Global layer was not enabled')
+    if face and not materials.get_material_instance_static_switch_parameter_value(prototype,switch):
+        raise RuntimeError('Portrait pore layer was disabled')
+    for name,value in knobs.items():
+        if abs(materials.get_material_instance_scalar_parameter_value(prototype,name)-value)>.0002:
+            raise RuntimeError('Training parameter changed '+name)
+    get=materials.get_material_instance_texture_parameter_value
+    maps=materials.get_texture_parameter_names(skin)
+    if any(get(skin,name)!=get(prototype,name) for name in maps):
+        raise RuntimeError('Altered texture reference')
+    if not assets.save_loaded_asset(prototype,False):
+        raise RuntimeError('Unable to save training material')
+    ue.log('MORI training skin '+dest_path+' checked '+str(len(maps))+' maps')
+
+
 build()
+game_skin(dest, base+'MI_Tideway_Face_VT',True)
+body='/Game/MetaHumans/Daigo/Body/Materials/'
+game_skin(body+'MI_Body_Baked_VT',body+'MI_Tideway_Body_VT',False)

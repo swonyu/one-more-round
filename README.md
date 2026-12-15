@@ -10,6 +10,10 @@ Walk from Tideway to the market, railway and waterfront. The map offers ten dest
 
 Press the map button in the gym to walk outside. Press it again to mark a route or choose assisted walking. A movement input returns control to you. During roadwork, follow the turns yourself. The map can stop the run. Turning hints off hides ordinary street prompts.
 
+## Sunday
+
+Choose **Walk the Harbor** after the last scene. The shops and people you met during the week have something new to say. Visit Bay Lookout to run the course with Ren or take the long way home through the market. Your best Sunday time lasts until you return to the ending. Nothing you do here changes the result of the fight, the rent or your saved career.
+
 ## In the ring
 
 Exhibition opens on a three-round match. Each round lasts 75 seconds. Change **Rules** with left or right to pick a still partner or to have your opponent repeat a jab, cross, hook, kick or one-two. Practice has no time limit. Pause during a drill to review landed strikes, guards and slips. Change the pattern on the same screen to keep your counts. Restart the bout to reset them. Practice leaves your career alone.
@@ -41,13 +45,13 @@ For a local Shipping build, run the package command on each target OS after setu
 
 ## Offline checks
 
-On macOS, run the eight checks with Python 3.9 or newer, clang++ with C++20 support, ffmpeg with libx264 and ffprobe.
+On macOS, run all eleven checks with Python 3.9 or newer, clang++ with C++20 support, ffmpeg with libx264 and ffprobe.
 
 ```sh
 python3 Tools/Build/check.py
 ```
 
-This builds the gameplay code and runs the save recovery, spatial audio, scene, route, street traffic, season, practice drill, interruption and recording tests in a fresh temporary directory. To inspect the four endings, add `-f EndingFixtures` with a new directory name. The runner exports synthetic journals and their checksums. It never needs a player's save folder. The day and tournament replays exercise simulated input. The packaged game and physical controller require separate checks.
+This builds the gameplay code and runs the save recovery, harbor audio, opening audio, scene, route, street traffic, season, Sunday, practice drill, interruption and recording tests in a fresh temporary directory. To inspect the four endings, add `-f EndingFixtures` with a new directory name. The runner exports synthetic journals and their checksums. It never needs a player's save folder. The day and tournament replays exercise simulated input. The packaged game and physical controller require separate checks.
 
 ## Play
 

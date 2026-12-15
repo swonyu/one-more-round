@@ -99,9 +99,10 @@ struct Frame {
     Vector4 eye, ahead, across, rise;
     Vector4 key, keyLight, ambient, bounce, fog;
     Vector4 nearShadow, farShadow, pixel, lens;
+    Vector4 treads[4];
     Vector4 bulbs[64];
 };
-static_assert(sizeof(Frame) == (13+64)*16);
+static_assert(sizeof(Frame) == (13+4+64)*16);
 
 Frame lighting(const Game& game, const Passes& passes) {
     const auto& view = game.camera;
@@ -119,6 +120,8 @@ Frame lighting(const Game& game, const Passes& passes) {
     V key;
     if (game.outside) {
         const bool dusk = game.street.late;
+        if(game.leadVisible)
+            for(size_t j=0;j<game.treads.size();++j)f.treads[j]=vector(game.treads[j],1.f);
         key = unit(dusk ? V{-.62f,.41f,.27f} : V{-.81f,.23f,.59f});
         f.key = vector(key,46.f);
         f.keyLight = dusk ? Vector4{3.02f,1.22f,.64f,0} : Vector4{5.04f,3.61f,2.24f,0};

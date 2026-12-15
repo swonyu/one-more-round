@@ -35,7 +35,15 @@ const Stop visits[6]={
      "He's coming to the shop. We've moved the radio out of the kitchen so everyone can hear."}
 };
 
+const Stop& Game::visit()const{
+    // Ren still meets Mori by the ferry. No job or payout on a Sunday.
+    static constexpr Stop lookout{Place::Lookout,"Ren Kanda","Another lap",
+        "Four gates, Coach. If you stop for noodles halfway round, I’m leaving the watch running.",
+        "","","",""};
+    return sunday()?lookout:visits[day()];
+}
 Place Game::venueStop()const{
+    if(sunday())return Place::Arena;
     switch(contract().venue){
         case Venue::Garage:return Place::Garage;
         case Venue::Rooftop:return Place::Highline;
@@ -59,7 +67,7 @@ Place Game::orderStop(int row)const{
 void Game::enterStreet(){
     if(outside){closeMap();return;}
     hall=Hall{};street=Outing{};
-    street.late=career.classes()>=2;street.block.build(street.late,prefs.quality>=2);
+    street.late=!career.completed&&career.classes()>=2;street.block.build(street.late,prefs.quality>=2);
     hall.fixed=std::move(street.block.fixed);
     hall.lights=std::move(street.block.lights);
     hall.venue=street.late?Venue::Rooftop:Venue::Gym;
@@ -101,8 +109,10 @@ void Game::enterStop(Place place){
     velocity={};street.near=place;street.assisted=false;
     heading=yaw(-landmark(place).outward);
     toastTime=0;sound(Sound::Confirm,.53f);
-    if(place==Place::Gym){enterGym(true);return;}
-    if(place==venueStop()){switchTo(Page::Card);return;}
+    if(!sunday()){
+        if(place==Place::Gym){enterGym(true);return;}
+        if(place==venueStop()){switchTo(Page::Card);return;}
+    }
     switchTo(Page::Visit);
 }
 Menu Game::districtMenu()const{
@@ -115,14 +125,19 @@ Menu Game::districtMenu()const{
             Place place=orderStop(i);
             std::string detail;
             if(street.timed()&&place==street.gate())detail="NEXT GATE";
-            else if(i==0)detail=career.classes()<2?"CLASSES":"HOME";
-            else if(i==1)detail=career.visited(day())?"VISITED":"TODAY";
-            else if(i==2)detail="TONIGHT";
+            else if(!sunday()&&i==0)detail=career.classes()<2?"CLASSES":"HOME";
+            else if(!sunday()&&i==1)detail=career.visited(day())?"VISITED":"TODAY";
+            else if(!sunday()&&i==2)detail="TONIGHT";
             else if(place==Place::Lookout)detail="ROADWORK";
             row(landmark(place).name,detail,!street.timed()||place==street.gate());
         }
         row(street.timed()?"STOP ROADWORK":street.marked?"CLEAR ROUTE":"CLOSE MAP");
     }else if(page==Page::Visit){
+        if(sunday()){
+            if(street.near==Place::Lookout)row("RUN THE QUAY","Timed");
+            row("BACK TO THE STREET");
+            return entries;
+        }
         if(street.near==visit().place&&!career.visited(day())){
             row(visit().favor,"+15 focus");row(visit().claim,"+¥6,000");
         }
@@ -145,7 +160,7 @@ void Game::districtSelect(int token){
     }
     if(page!=Page::Visit)return;
     Place here=street.near;
-    if(here==visit().place&&!career.visited(day())){
+    if(!sunday()&&here==visit().place&&!career.visited(day())){
         if(token<2){
             if(!token){career.favors|=1<<day();sound(Sound::Chime);}
             else{career.receipts|=1<<day();career.cash+=6;sound(Sound::Coin);}
@@ -156,7 +171,7 @@ void Game::districtSelect(int token){
         token-=2;
     }
     closeMap();
-    if(token!=0)return;
+    if(token!=0||(sunday()&&here!=Place::Lookout))return;
     if(here==Place::Lookout){
         street.clearPath();street.clearResult();street.race=1;street.clock=0;
         if(markRoute(street.gate(),false)){
@@ -175,6 +190,9 @@ void Game::stroll(const Controls& input){
     if(input.tap(Mouse)){
         for(const auto& target:hotspots)if(target.rect.has(input.pointerX,input.pointerY)){
             open|=target.token==1;interactNow|=target.token==0;
+            if(target.token==3&&sunday()){
+                interrupt();sound(Sound::Back);return;
+            }
             if(target.token==2&&st.marked&&!st.timed()){
                 if(st.assisted){st.assisted=false;velocity={};}
                 else markRoute(st.target,true);
@@ -195,7 +213,8 @@ void Game::stroll(const Controls& input){
     if(!st.timed()){
         constexpr Place stops[]={Place::Gym,Place::Count,Place::Lookout,Place::Station,Place::Count};
         for(int i=0;i<5;++i)if(input.tap(Quick1<<i)){
-            markRoute(i==1?visit().place:i==4?venueStop():stops[i],true);break;
+            Place neighbor=sunday()?Place::Noodles:visit().place;
+            markRoute(i==1?neighbor:i==4?venueStop():stops[i],true);break;
         }
         if(input.tap(LightHit)&&st.marked){
             if(st.assisted){st.assisted=false;velocity={};}
@@ -269,14 +288,17 @@ void Game::stroll(const Controls& input){
             if(st.timed()){sound(Sound::Chime,.81f);markRoute(st.gate(),false);}
             else{
                 int score=std::clamp(int(st.clock*100+.5f),1,360000);
-                st.personalBest=!career.bestRun||score<career.bestRun;
-                if(st.personalBest)career.bestRun=score;
+                st.personalBest=!harborBest()||score<harborBest();
                 st.lastHundredths=score;
-                bool fresh=!career.ran(day());
-                career.runDays|=1<<day();
-                if(fresh||st.personalBest)checkpoint();
+                if(sunday()){
+                    if(st.personalBest)st.sundayBest=score;
+                }else{
+                    if(st.personalBest)career.bestRun=score;
+                    st.earnedStamina=!career.ran(day());
+                    career.runDays|=1<<day();
+                    if(st.earnedStamina||st.personalBest)checkpoint();
+                }
                 sound(Sound::EndBell,.72f);
-                st.earnedStamina=fresh;
                 st.resultTime=4.6f;
                 toastTime=0;
             }

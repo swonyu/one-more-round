@@ -73,7 +73,7 @@ void chart(Press& p,Game& g){
         Point2 marker=pos(landmark(spot).door);
         marker.y+=landmark(spot).outward.y<0?-21.f:21.f;
         float radius=picked?28.f:19.f;
-        Ink color=picked?red:!live?ash.fade(.48f):i==1&&!g.career.visited(g.day())?brass:chalk;
+        Ink color=picked?red:!live?ash.fade(.48f):i==1&&!g.sunday()&&!g.career.visited(g.day())?brass:chalk;
         disc(p,marker,radius+3,black);
         disc(p,marker,radius,color);
         p.type(two(i+1),marker.x,marker.y-(picked?10:7),picked?20:14,F::Condensed,black,.12f,.5f);
@@ -96,7 +96,7 @@ void chart(Press& p,Game& g){
     p.type("10 m",x+119,y+h-41,14,F::Body,chalk,.3f);
     p.type("DAIGO",x+w-32,y+h-44,18,F::Condensed,ice,1.45f,1);
     p.poly({x+w-113,y+h-46},{x+w-123,y+h-26},{x+w-103,y+h-26},ice,ice,ice);
-    corner(p,"YOKOHAMA","DAY "+two(g.day()+1),87,68);
+    corner(p,"YOKOHAMA",g.sunday()?"SUNDAY":"DAY "+two(g.day()+1),87,68);
     headline(p,"THE HARBOR",84,131,69,chalk,547);
     for(int i=0;i<int(entries.size());++i){
         bool active=i==g.selection,enabled=entries[i].enabled;
@@ -120,17 +120,75 @@ void chart(Press& p,Game& g){
     control(p,key(Accept),target==Place::Count?"Confirm":"Mark route",91,972,chalk,20,263,cap(g,17));
     if(!street.timed()&&target!=Place::Count)control(p,key(LightHit),"Walk there",391,972,chalk,20,242,cap(g,17));
     control(p,key(ReturnTo),"Close",684,972,chalk,20,226,cap(g,17));
-    p.type(street.timed()?"ROADWORK":"HARBOR RUN     /     BEST",1646,975,17,F::Condensed,ash,1.24f,1);
-    headline(p,street.timed()?watch(int(street.clock*100)):g.career.bestRun?watch(g.career.bestRun):"NO TIME",
+    p.type(street.timed()?"ROADWORK":g.sunday()?"SUNDAY BEST":"HARBOR RUN     /     BEST",1646,975,17,F::Condensed,ash,1.24f,1);
+    headline(p,street.timed()?watch(int(street.clock*100)):g.harborBest()?watch(g.harborBest()):"NO TIME",
         1840,969,28,red,169,1);
 }
 void stopPage(Press& p,Game& g){
     const Place site=g.street.near;
     side(p,g.prefs.contrast,692);
-    corner(p,upper(landmark(site).name),"DAY "+two(g.day()+1),109,89);
-    const bool job=site==g.visit().place,done=g.career.visited(g.day());
+    corner(p,upper(landmark(site).name),g.sunday()?"SUNDAY":"DAY "+two(g.day()+1),109,89);
+    const bool job=!g.sunday()&&site==g.visit().place,done=job&&g.career.visited(g.day());
     Text title,speaker,line;
-    if(job){
+    if(g.sunday()){
+        speaker="DAIGO MORI";
+        switch(site){
+        case Place::Gym:{
+            static constexpr const char* door[]={
+                "Reached for my key again. Found a stick of chalk in my pocket. Ren must’ve put it there.",
+                "The bell left a pale circle on this wall. Now when we ring it, the baker comes up with the first loaf.",
+                "A kid came to see Ren’s belt. Spent ten minutes trying to get his heel into those little red shoes.",
+                "I tried getting here at five. Ren was on his second cup of tea."
+            };
+            title="THE FRONT DOOR";line=door[g.finishBranch()];
+            break;
+        }
+        case Place::Garage:
+            title="THE ECHO";
+            line="Sota likes the pier on Sundays. It’s quiet enough to hear the pads answer back from the far wall.";
+            break;
+        case Place::Highline:
+            title="THE LONG WAY";
+            line="Aya still makes me take the stairs sideways. She says she’s fixing my footwork.";
+            break;
+        case Place::Arena:
+            title="THE REPLAY";
+            line=g.finalWin()?"Ren stopped the tape two punches before the bell. ‘There, Coach. That’s where I want to start.’":
+                "I keep counting out the combination that beat me. I taught him that one.";
+            break;
+        case Place::Station:
+            title="FIRST TRAIN";
+            line=g.finishBranch()==0?"The chalk wears thin where Sota pivots. He redraws his corner every time a train goes by.":
+                "I can hear the train from here to the market. Forty seconds. Just enough time to wrap one hand.";
+            break;
+        case Place::Repair:
+            title="THE SOLES";
+            line="Mrs. Abe turns our boots over before she asks how training’s going. Hard to lie to her.";
+            break;
+        case Place::Baths:
+            title="LOST AND FOUND";
+            line="Sota left his towel here again. Mrs. Ono’s put his name on one of the hooks.";
+            break;
+        case Place::Noodles:{
+            static constexpr const char* lunch[]={
+                "I can bring lunch under the tracks if one of you brings my tray back this time.",
+                "Tell Aya I’ve got a bone to pick with that baker. I’ve eaten three of his rolls and it’s barely ten.",
+                "I asked Ren for a picture of him with the belt. You know what he sent me? A picture of his shoes.",
+                "Ren called. He says if you’re still drinking his tea, you can pay for his lunch."
+            };
+            title="FOUR BOWLS";speaker="MR. OKI";line=lunch[g.finishBranch()];
+            break;
+        }
+        case Place::Store:
+            title="ONE, TWO";
+            line="Cho’s daughter taps two tins together when she sees me. Jab, cross. I’m still waiting for the hook.";
+            break;
+        case Place::Lookout:
+            title=upper(g.visit().title);speaker=upper(g.visit().speaker);line=g.visit().ask;
+            break;
+        case Place::Count:break;
+        }
+    }else if(job){
         const auto& v=g.visit();
         title=upper(v.title);speaker=upper(v.speaker);
         line=done?(g.career.helped(g.day())?v.afterFavor:v.afterClaim):v.ask;
@@ -170,7 +228,7 @@ void stopPage(Press& p,Game& g){
     if(job&&done){
         p.type(g.career.helped(g.day())?"TONIGHT     /     +15 FOCUS":"PAID     /     ¥6,000",112,621,20,F::Condensed,ice,1.65f);
     }else if(site==Place::Lookout){
-        p.type(g.career.bestRun?"PERSONAL BEST     /     "+watch(g.career.bestRun):"ROADWORK     /     4 GATES",
+        p.type(g.harborBest()?(g.sunday()?"SUNDAY BEST     /     ":"PERSONAL BEST     /     ")+watch(g.harborBest()):"ROADWORK     /     4 GATES",
                112,621,19,F::Condensed,brass,1.3f);
     }
     p.choices(g,111,680,631,61,2);
@@ -210,10 +268,11 @@ void Press::district(Game& g){
         const float a=smooth(st.resultTime*3.f);
         shade(l,t,693-l,331-t,black.fade(.93f*a),black.fade(0),true);
         stamp(*this,103,89,19,(st.personalBest?red:ice).fade(a),-.33f);
-        headline(*this,st.personalBest?"PERSONAL BEST":"ROADWORK COMPLETE",
+        headline(*this,st.personalBest?(g.sunday()?"SUNDAY BEST":"PERSONAL BEST"):"ROADWORK COMPLETE",
                  139,75,cap(g,24),chalk.fade(a),456);
         headline(*this,watch(st.lastHundredths),82,111,cap(g,54),chalk.fade(a),370);
-        Text result=st.personalBest?"":"Best   "+watch(g.career.bestRun);
+        Text result=st.personalBest?"":"Best   "+watch(g.harborBest());
+        if(g.sunday()&&st.personalBest)result="Until you leave the harbor";
         if(st.earnedStamina)result+=Text(result.empty()?"":"     /     ")+"+8 stamina tonight";
         type(result,86,192,cap(g,19),F::Body,chalk.fade(a),.4f,0,505);
     }else if(st.elapsed<5.9f&&g.prefs.hints){
@@ -221,14 +280,18 @@ void Press::district(Game& g){
         shade(l,t,756-l,300-t,black.fade(.83f*a),black.fade(0),true);
         stamp(*this,105,99,30,red.fade(a),-.33f);
         headline(*this,"FISH MARKET",157,67,41,chalk.fade(a));
-        type(st.late?"YOKOHAMA    /    EVENING":"YOKOHAMA    /    MORNING",
+        type(g.sunday()?"YOKOHAMA    /    SUNDAY":st.late?"YOKOHAMA    /    EVENING":"YOKOHAMA    /    MORNING",
              159,128,16,F::Condensed,chalk.fade(a),3.14f);
     }
     if(!st.timed()&&st.near!=Place::Count){
         const auto& front=landmark(st.near);
-        Text action=st.near==Place::Gym?"Enter Tideway Gym":st.near==g.venueStop()?"View fight card":
-                    st.near==g.visit().place?"Talk to "+Text(g.visit().speaker):
-                    st.near==Place::Lookout?"Start roadwork":front.name;
+        Text action=front.name;
+        if(st.near==g.visit().place)action="Talk to "+Text(g.visit().speaker);
+        else if(!g.sunday()){
+            if(st.near==Place::Gym)action="Enter Tideway Gym";
+            else if(st.near==g.venueStop())action="View fight card";
+            else if(st.near==Place::Lookout)action="Start roadwork";
+        }else if(st.near==Place::Noodles)action="Talk to Mr. Oki";
         float w=std::max(281.f,measure(action,F::Body,cap(g,17),.5f)+142);
         slant(943-w*.5f,875,w,73,22,black.fade(.92f));
         slant(943-w*.5f,875,6,73,22,red);
@@ -236,8 +299,13 @@ void Press::district(Game& g){
         g.hotspots.push_back({{941-w*.5f,872,w+29,80},0});
     }
     const bool showControls=g.mouseMode||(g.prefs.hints&&(st.elapsed<8||st.timed()||st.marked||len2(g.velocity)<.05f));
-    if(showControls){
+    if(showControls||g.sunday()){
         shade(l,921,ww,159-t,black.fade(0),black.fade(.83f),true);
+        if(g.sunday()){
+            control(*this,key(PauseGame),"Pause / return to ending",1212,986,chalk,20,427,cap(g,17));
+            g.hotspots.push_back({{1199,973,442,67},3});
+        }
+        if(!showControls)return;
         control(*this,key(g.padMode?Straight:TabNext),"Harbor map",87,986,chalk,20,250,cap(g,17));
         g.hotspots.push_back({{77,973,275,67},1});
         if(st.marked&&!st.timed())control(*this,key(LightHit),st.assisted?"Stop walking":"Walk there",349,986,chalk,20,260,cap(g,17));

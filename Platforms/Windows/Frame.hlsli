@@ -15,6 +15,7 @@ cbuffer Frame : register(b0)
     float4 ShadowFar;
     float4 Pixel;           // width, height, reciprocal width, reciprocal height
     float4 Lens;            // focus distance, aperture effect, exposure, contrast
+    float4 Treads[4];       // two points on each sole in world metres, w = active
     float4 Sources[64];     // position and inverse radius squared, linear RGB and power
 };
 

@@ -56,7 +56,11 @@ void Game::positionCast(Pose& lead,Pose& partner)const{
     partner=Pose{};partner.variant=1;partner.time=sceneTime+1.11f;partner.detail=2;
     if(scenePage()==Page::Opening){
         lead.pos={-.88f,-5.75f,0};lead.angle=pi-.24f;
-        lead.move=Move::Intro;lead.t=.265f+.46f*smooth(t/shotDuration())+.013f*std::sin(1.6f*t);
+        // Finish the last pull once, even if the player holds this line.
+        // Breathing continues, but the free end stays tucked under the wrap.
+        const float phase=clamp(t/shotDuration());
+        const float slack=1.f-smooth(clamp((phase-.63f)/.37f));
+        lead.move=Move::Intro;lead.t=.265f+.46f*smooth(phase)+slack*.013f*std::sin(1.6f*t);
         if(story!=2)return;
         // A two-beat combination and the half-beat wait that precedes the
         // returning left. The same rhythm comes back in Ren's final.
@@ -85,9 +89,11 @@ View Game::shot()const{
     const float t=sceneAge(),k=smooth(t/shotDuration()),sway=breath(sceneTime);
     if(scenePage()==Page::Opening){
         if(story==0){
-            V eye=lead.pos+local({-1.28f+.29f*k,1.67f-.39f*k,1.545f+sway+.085f*k},lead.angle);
-            V target=lead.pos+local({.12f,.127f,1.351f+.115f*k},lead.angle);
-            return {eye,target,34.5f-3.3f*k};
+            // Follow his eyes down to the tape, then rise as the line lands.
+            const float draw=std::sin(pi*k);
+            V eye=lead.pos+local({-1.382f+.412f*k,1.542f-.348f*k,1.481f+sway+.116f*k},lead.angle);
+            V target=lead.pos+local({.107f,.138f,1.367f+.094f*k-.014f*draw},lead.angle);
+            return {eye,target,32.9f-2.15f*k};
         }
         if(story==1){
             // The actual invoice and its overdue stamp sit on the gym desk.

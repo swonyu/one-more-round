@@ -23,12 +23,16 @@ DECLARE_LOG_CATEGORY_EXTERN(LogTideway,Log,All);
 
 class USkeletalMeshComponent;
 class UGroomComponent;
+class UMaterialInstanceDynamic;
 struct FRoundActorFace {
     USkeletalMeshComponent* Mesh=nullptr;
     USkeletalMeshComponent* Arms=nullptr;
     int32 ArmLevels=0,ArmLevel=0;
     bool ArmsShown=false;
     TArray<UGroomComponent*> Hair;
+    UMaterialInstanceDynamic* FaceSkin=nullptr;
+    UMaterialInstanceDynamic* BodySkin=nullptr;
+    int32 WetStep=-1;
     FVector Anchor{0,12.5,169.55};
     bool Attempted=false,Shown=false;
     int Detail=-1;

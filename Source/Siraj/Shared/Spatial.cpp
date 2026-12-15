@@ -383,7 +383,7 @@ struct Tail {
     }
 };
 
-enum class Detail { Usual, Ferry, Rain, Classmates, Street };
+enum class Detail { Usual, Ferry, Rain, Classmates, Street, Wrap, Mitt };
 enum class Footing { Wood, Rubber, Canvas, Asphalt, Paving };
 
 Footing streetSurface(V p) {
@@ -435,6 +435,7 @@ struct Source {
     float pitches[5]{}, pulses[5]{};
     float fingers = 0;
     int fingerDelay = -1;
+    bool quietPage = false;
     int nextClap[5]{};
     int hands = 5;
     Contact hit{};
@@ -470,6 +471,12 @@ struct Source {
             mode(220, .17f, 4);
             mode(329, .086f, 3);
             mode(441, .043f, 2);
+        } else if (what == Detail::Wrap) {
+            length = .422f;
+            gap = random.real(.319f,.331f);
+            grain[0].tune(652 * color, 453);
+            grain[1].tune(1770 * color, 1097);
+            grain[2].tune(3760 * color, 1663);
         } else if (what == Detail::Rain) {
             length = .074f;
             mode(2240.f * color, .17f, .0031f);
@@ -512,7 +519,8 @@ struct Source {
             case Sound::Counter:
             case Sound::Guard:
             case Sound::Stomp: {
-                hit = contactFor(kind);
+                // The light coach's mitt has a short, dry slap and little body weight.
+                hit = what == Detail::Mitt ? Contact{157,.119f,.74f,.39f,.166f,.016f} : contactFor(kind);
                 hit.pitch *= color;
                 gap = random.real(.0035f, .0091f);
                 if (kind == Sound::Guard) gap *= 1.79f;
@@ -702,6 +710,17 @@ struct Source {
         float out = 0;
         if (detail == Detail::Ferry) {
             out = (resonance + .098f * thud) * swell(t,0,.44f,3.87f);
+        } else if (detail == Detail::Wrap) {
+            // Cotton sliding through the fingers brightens as the strip draws
+            // tight. Irregular friction, then a small damped catch at the wrist.
+            const float drag = swell(t,0,.106f,gap);
+            const float taut = swell(t,.128f,.253f,gap + .008f);
+            const float weave = clamp(.72f + 6.f * grit.tick(noise(random),.005f),.29f,1.2f);
+            const float rub = grain[0].tick(white), grainNoise = grain[1].tick(white);
+            const float thread = grain[2].tick(white);
+            out = weave * (drag * (.47f * rub + .31f * grainNoise + .25f * bodyNoise)
+                         + taut * (.38f * grainNoise + .221f * thread + .082f * hiss))
+                + strikeEnv(t - gap,.0023f,.014f) * (.67f * rub + .42f * bodyNoise + .23f * grainNoise);
         } else if (detail == Detail::Rain) {
             out = .39f * resonance + (.72f * hiss + .31f * rasp) * strikeEnv(t,.00015f,.0022f);
         } else switch (kind) {
@@ -798,6 +817,9 @@ struct Source {
                     out = .51f * out + .39f * lo * fold
                         + layFlat * (.31f * lo + .34f * thud + .047f * hiss)
                         + strikeEnv(t - .061f,.0009f,.008f) * (.176f * rasp + .14f * grainy);
+                    // Keep the small fold under the opening shots. The full
+                    // menu rustle masks Ren's first contact at 112 ms.
+                    if (quietPage) out = .29f * wind.tick(out,.104f);
                 }
                 break;
             }
@@ -1834,7 +1856,11 @@ struct Effects {
             Voice& v = pool[order[i]];
             bool cancelled = v.delay > 0 && v.origin != scene && !v.foreground
                           && !(v.origin == Page::Verdict && scene == Page::Receipt);
-            const bool cut = crossing || fightScene(v.origin) != fightScene(scene)
+            const Detail detail = v.generator.detail;
+            const bool interrupted = (detail == Detail::Wrap || detail == Detail::Mitt)
+                && (scene != Page::Opening || game.paused() || game.story != (detail == Detail::Wrap ? 0 : 2));
+            if (interrupted && v.generator.frame == 0) cancelled = true;
+            const bool cut = interrupted || crossing || fightScene(v.origin) != fightScene(scene)
                           || (scene == Page::Title && v.origin != Page::Title)
                           || (scene == Page::Ring && v.origin == Page::Verdict);
             if (cut && !v.foreground && !v.fade) v.fade = rate / 10;
@@ -1885,6 +1911,7 @@ struct Effects {
         voice.send = voice.foreground ? .22f : cue.kind == Sound::Applause ? 1.43f
                    : cue.spatial ? .88f : .76f;
         voice.generator.begin(cue.kind, cue.pos, cue.pitch, seeds.next(), detail);
+        voice.generator.quietPage = scene == Page::Opening && cue.kind == Sound::PageTurn;
         voice.path.start(listener,cue.pos,cue.spatial,pan);
         voice.tail = cue.spatial ? (listener.outside ? 128 : Path::size) : 0;
         return &voice;
@@ -2046,6 +2073,47 @@ struct Scheduler {
     int stride = 0;
     Page last = Page::Title;
 
+    int openingLine = -1;
+    Move gesture = Move::Rest;
+    float phase = 0;
+
+    void opening(const Game& g, bool advancing, Effects& effects) {
+        const auto& coach = g.faces[0];
+        const bool wrap = g.story == 0;
+        const auto& actor = wrap ? coach : g.faces[1];
+        // Only a drawn pose can make a sound. A camera-only diagnostic may
+        // still have the actor tracks from an earlier screenshot.
+        if (!g.worldLive || !coach.visible || coach.time != g.sceneTime || !actor.visible
+            || (!wrap && g.story != 2)) {
+            openingLine = -1;
+            return;
+        }
+
+        const bool cut = openingLine != g.story;
+        const bool same = !cut && gesture == actor.move;
+        const float before = same ? phase : 0.f;
+        openingLine = g.story;
+        gesture = actor.move;
+        phase = std::max(before,actor.phase); // One crossing even if the reading speed changes.
+        // The first cross can already reach its mitt on the first slow frame.
+        if (!advancing || (!same && (!cut || g.sceneAge() > .126f))) return;
+
+        if (wrap && gesture == Move::Intro && before < .426f && phase >= .426f) {
+            // Start the slide one third of a second before bindWrist peaks at .461.
+            const V wrist = actor.externalArms ? mix(actor.joints.wrists[0],actor.joints.wrists[1],.5f)
+                          : actor.frame.origin + actor.frame.y * .146f - up * .30f;
+            effects.start({Sound::Cloth,wrist,.29f},1,0,0,Detail::Wrap);
+        } else if (!wrap && (gesture == Move::Jab || gesture == Move::Cross)) {
+            const int hand = gesture == Move::Jab ? 0 : 1;
+            const float contact = contactPhases[hand];
+            if (before < contact && phase >= contact) {
+                const V mitt = actor.externalArms ? actor.joints.knuckles[hand]
+                             : mix(actor.frame.origin,coach.frame.origin,.74f) - up * .20f;
+                effects.start({Sound::Glove,mitt,hand ? .35f : .28f,hand ? .98f : 1.09f},2,0,0,Detail::Mitt);
+            }
+        }
+    }
+
     void classes(const Game& g, Effects& effects) {
         for (int i = 0; i < 3; ++i) {
             if (g.career.taughtToday(i) || len(stations[i] - g.walking) < 2.1f) continue;
@@ -2071,6 +2139,8 @@ struct Scheduler {
             breath[1] = 2.08f;
             shout = stream.real(3.1f,6.1f);
         }
+        if (scene == Page::Opening) opening(g,elapsed > 0 && g.sceneTime - previous <= .18f,effects);
+        else openingLine = -1;
         if (scene == Page::Gym && !change && elapsed > 0) classes(g,effects);
         if (scene == Page::Verdict && change && g.bout.knockout
             && (g.bout.winner == 0 || g.bout.winner == 1)) {

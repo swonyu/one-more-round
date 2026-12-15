@@ -12,6 +12,9 @@
 /Build/Mac/*
 /Build/Windows/*
 !/Build/Mac/Application.icns
+!/Build/Mac/Resources/
+/Build/Mac/Resources/*
+!/Build/Mac/Resources/Assets.xcassets/
 !/Build/Windows/Application.ico
 !/Source/
 !/Platforms/

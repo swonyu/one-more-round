@@ -16,6 +16,9 @@ struct Landmark {
 };
 const Landmark& landmark(Place place);
 
+// Render height only. Navigation and camera remain on the original plane.
+float streetHeight(V p,float blend);
+
 struct Harbor {
     Mesh fixed;
     std::vector<Solid> solids;

@@ -504,10 +504,11 @@ void Builder::contact(Face f,float width,float length,Paint ground){
     m.v[first+2].ink=m.v[first+3].ink=ground;
 }
 
+constexpr float tileInset=.006f;
 void Builder::paving(V c,V x,V y,Paint p,int cols,int rows){
     // x and y span half of a paved apron. The seams expose the recessed
     // mortar bed, so grazing views and wet reflections keep their scale.
-    panel(m,c-up*.006f,x,y,tint(p,.66f));
+    panel(m,c-up*tileInset,x,y,tint(p,.66f));
     V a=x/float(cols),b=y/float(rows),u=unit(a),v=unit(b);
     for(int j=0;j<rows;j++)for(int i=0;i<cols;i++){
         float dye=rng.real(.934f,1.055f);
@@ -515,7 +516,7 @@ void Builder::paving(V c,V x,V y,Paint p,int cols,int rows){
         Paint tile=tint(p,dye);
         tile.gloss=gloss;
         V middle=c+a*(2*i-cols+1.f)+b*(2*j-rows+1.f);
-        panel(m,middle,a-u*.006f,b-v*.006f,tile);
+        panel(m,middle,a-u*tileInset,b-v*tileInset,tile);
     }
 }
 
@@ -583,39 +584,9 @@ void Builder::puddle(V c,V x,V y){
     }
 }
 
-void Builder::street(){
-    // The playable floor is flush for feet, wheels and assists. Kerbs are
-    // shallow poured edging, with deeper drainage channels inset beside it.
-    panel(m,{0,0,-.019f},east*72.1f,north*51.9f,road);
-    auto sidewalk=[&](float lo,float hi,float a,float b,bool stationPlaza=false){
-        float cx=(lo+hi)*.5f,cy=(a+b)*.5f,dx=(hi-lo)*.5f,dy=(b-a)*.5f;
-        V c{cx,cy,-.004f};
-        Paint pavingStone=stationPlaza?Paint(0x9c9287,0,.35f,S::Stone):Paint(0x858583,0,.37f,S::Concrete);
-        panel(m,c-up*.009f,east*dx,north*dy,pavingStone);
-        // Individual paving is reserved for exposed edges, not under buildings.
-        float pattern=stationPlaza?1.12f:1.45f;
-        int nx=std::max(2,int((hi-lo)/pattern));
-        int ny=std::max(2,int((b-a-4)/pattern));
-        for(float sign:{-1.f,1.f}){
-            if(!stationPlaza){
-                paving(c+north*(sign*(dy-1)),east*dx,north,pavingStone,nx,3);
-                paving(c+east*(sign*(dx-1)),east,north*(dy-2),pavingStone,3,ny);
-            }
-            V ex=c+east*(sign*(dx-.094f))+up*.0025f;
-            V ey=c+north*(sign*(dy-.094f))+up*.0025f;
-            panel(m,ex,east*.089f,north*dy,chalk);
-            panel(m,ey,east*(dx-.187f),north*.089f,chalk);
-            for(int i=1;i<nx;i++){
-                V gap=ey+east*((2.f*i/nx-1)*dx)+up*.0012f;
-                panel(m,gap,east*.009f,north*.087f,basalt);
-            }
-            for(int i=1;i<ny;i++){
-                V gap=ex+north*((2.f*i/ny-1)*dy)+up*.0012f;
-                panel(m,gap,east*.087f,north*.009f,basalt);
-            }
-        }
-        if(stationPlaza)paving(c,east*dx,north*dy,pavingStone,2*nx,2*ny);
-    };
+constexpr float asphaltZ=-.019f,slabZ=-.004f,bedZ=slabZ-.009f;
+template<class Lay>
+void pavements(Lay sidewalk){
     for(float sign:{-1.f,1.f}){
         float x0=sign<0?-72.f:43.f,x1=sign<0?-43.f:72.f;
         sidewalk(x0,x1,-51,-29.5f);
@@ -634,7 +605,53 @@ void Builder::street(){
     sidewalk(3.45f,37,3.9f,23.7f);
     sidewalk(3.45f,37,29.3f,42);
     sidewalk(37,72,29.3f,51.7f,true);
-    paving({-17.5f,46.85f,-.004f},east*54.5f,north*4.85f,
+}
+
+constexpr float paintWidth=.109f,curbRise=.0025f,curbInset=.094f,curbHalf=.089f;
+constexpr V promenade{-17.5f,46.85f,slabZ},promenadeHalf{54.5f,4.85f};
+template<class Draw>
+void edgeLines(Draw draw){
+    for(float x:{-60.f,-20.f,20.f,60.f})for(float sign:{-1.f,1.f}){
+        float w=std::abs(x)>40?10.1f:12.4f;
+        draw(V{x,sign*3.5f,-.012f},w,sign);
+    }
+}
+
+void Builder::street(){
+    // The playable floor is flush for feet, wheels and assists. Kerbs are
+    // shallow poured edging, with deeper drainage channels inset beside it.
+    panel(m,{0,0,asphaltZ},east*72.1f,north*51.9f,road);
+    auto sidewalk=[&](float lo,float hi,float a,float b,bool stationPlaza=false){
+        float cx=(lo+hi)*.5f,cy=(a+b)*.5f,dx=(hi-lo)*.5f,dy=(b-a)*.5f;
+        V c{cx,cy,slabZ};
+        Paint pavingStone=stationPlaza?Paint(0x9c9287,0,.35f,S::Stone):Paint(0x858583,0,.37f,S::Concrete);
+        panel(m,{cx,cy,bedZ},east*dx,north*dy,pavingStone);
+        // Individual paving is reserved for exposed edges, not under buildings.
+        float pattern=stationPlaza?1.12f:1.45f;
+        int nx=std::max(2,int((hi-lo)/pattern));
+        int ny=std::max(2,int((b-a-4)/pattern));
+        for(float sign:{-1.f,1.f}){
+            if(!stationPlaza){
+                paving(c+north*(sign*(dy-1)),east*dx,north,pavingStone,nx,3);
+                paving(c+east*(sign*(dx-1)),east,north*(dy-2),pavingStone,3,ny);
+            }
+            V ex=c+east*(sign*(dx-curbInset))+up*curbRise;
+            V ey=c+north*(sign*(dy-curbInset))+up*curbRise;
+            panel(m,ex,east*curbHalf,north*dy,chalk);
+            panel(m,ey,east*(dx-.187f),north*curbHalf,chalk);
+            for(int i=1;i<nx;i++){
+                V gap=ey+east*((2.f*i/nx-1)*dx)+up*.0012f;
+                panel(m,gap,east*.009f,north*.087f,basalt);
+            }
+            for(int i=1;i<ny;i++){
+                V gap=ex+north*((2.f*i/ny-1)*dy)+up*.0012f;
+                panel(m,gap,east*.087f,north*.009f,basalt);
+            }
+        }
+        if(stationPlaza)paving(c,east*dx,north*dy,pavingStone,2*nx,2*ny);
+    };
+    pavements(sidewalk);
+    paving(promenade,east*promenadeHalf.x,north*promenadeHalf.y,
            {0x777776,0,.41f,S::Concrete},88,10);
     // Raised tactile guide from the platform forecourt to the waterfront.
     for(int side:{-1,1}){
@@ -675,12 +692,10 @@ void Builder::street(){
         V start{float(i),0,-.012f};
         wornLine(start,start+east*2.44f,.083f,{0xdda759,0,.39f,S::Asphalt});
     }
-    for(float x:{-60.f,-20.f,20.f,60.f})for(float sign:{-1.f,1.f}){
-        float w=std::abs(x)>40?10.1f:12.4f;
-        V c{x,sign*3.5f,-.012f};
-        wornLine(c-east*w,c+east*w,.109f,tint(chalk,.93f));
+    edgeLines([&](V c,float w,float sign){
+        wornLine(c-east*w,c+east*w,paintWidth,tint(chalk,.93f));
         channel(c+east*5.4f+north*(sign*.245f),east*.461f,.202f,16);
-    }
+    });
     for(float sign:{-1.f,1.f}){
         // Traffic keeps left. The arrow tails have chipped paint.
         V p{-1.64f*sign,-13.8f*sign,-.011f};
@@ -3197,6 +3212,34 @@ void breeze(Mesh& m,float time,V eye,bool dusk){
 }
 
 } // namespace quay
+
+// The road and paving sit below navigation zero. Blend over a shoe
+// length as a planted foot crosses each shallow lip.
+float streetHeight(V p,float blend){
+    using namespace quay;
+    const float radius=std::max(blend,.001f);
+    auto edge=[&](float d){return smooth(.5f+.5f*d/radius);};
+    float floor=asphaltZ;
+    auto sample=[&](float left,float rightEdge,float bottom,float top,bool plaza=false){
+        float inside=std::min({p.x-left,rightEdge-p.x,p.y-bottom,top-p.y});
+        if(inside<-radius)return;
+        float height=plaza?slabZ:mix(slabZ,bedZ,edge(inside-2));
+        if(radius<paintWidth) {
+            height+=curbRise*edge(curbHalf-std::abs(inside-curbInset));
+            height-=tileInset*edge(curbInset-curbHalf-inside);
+        }
+        floor=std::max(floor,mix(asphaltZ,height,edge(inside)));
+    };
+    pavements(sample);
+    sample(promenade.x-promenadeHalf.x,promenade.x+promenadeHalf.x,
+           promenade.y-promenadeHalf.y,promenade.y+promenadeHalf.y,true);
+    // The narrow raised stripes affect the tread, not the whole torso.
+    if(radius<paintWidth)edgeLines([&](V c,float w,float){
+        float inside=std::min(w-std::abs(p.x-c.x),paintWidth*.5f-std::abs(p.y-c.y));
+        if(inside>-radius)floor=std::max(floor,mix(asphaltZ,c.z,edge(inside)));
+    });
+    return floor;
+}
 
 void Harbor::build(bool dusk,bool fullTrees){
     evening=dusk;

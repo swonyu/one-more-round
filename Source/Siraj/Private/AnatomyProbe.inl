@@ -16,7 +16,8 @@ static void DumpRingBody(const FString& Name)
     for (const TCHAR* Part : {TEXT("Body"),TEXT("Face")}) {
         FString Key=TEXT("SKM_")+Name+TEXT("_")+Part+TEXT("Mesh");
         const bool FullFace=Part[0]=='F'&&FParse::Param(FCommandLine::Get(),TEXT("FullFace"));
-        const FString Dest=Directory/(Key+(FullFace?TEXT("_full.tsv"):TEXT(".tsv")));
+        const bool AllTiers=FullFace&&FParse::Param(FCommandLine::Get(),TEXT("FaceTiers"));
+        const FString Dest=Directory/(Key+(AllTiers?TEXT("_tiers.tsv"):FullFace?TEXT("_full.tsv"):TEXT(".tsv")));
         if (IFileManager::Get().FileExists(*Dest)) continue;
         const FString Address=(TEXT("/Game/MetaHumans")/Name/Part/Key)+TEXT(".")+Key;
         auto* Model=LoadObject<USkeletalMesh>(nullptr,*Address);
@@ -38,7 +39,7 @@ static void DumpRingBody(const FString& Name)
             const auto& Lod=LODs[L];
             Out.Appendf(TEXT("L\t%d\t%u\t%d\n"),L,Lod.NumVertices,Lod.IndexBuffer.Num());
             for (const auto B : Lod.ActiveBoneIndices) Out.Appendf(TEXT("A\t%d\n"),int32(B));
-            if (L>0) continue;
+            if (L>(AllTiers?2:0)) continue;
             for (const auto& Section : Lod.Sections) {
                 for (int32 I=0;I<Section.SoftVertices.Num();++I) {
                     const auto& V=Section.SoftVertices[I];
