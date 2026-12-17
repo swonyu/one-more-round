@@ -2,61 +2,77 @@
 
 Daigo Mori used to fight for the Port Crown. Now he opens Tideway Gym at five in the morning. The landlord wants ¥340,000 by Sunday. Between classes and six nights on the fight card, Daigo has one week to find the money. Ren Kanda, the first student he ever coached, has entered the same tournament.
 
-A single-player martial arts story set in Yokohama. Daytime lessons affect your conditioning and the combinations Ren brings into the final. Spend money on the gym or hold on to it. Losing a bout can advance the story. The last result and the rent decide how the story ends. Each of the four endings has its own playable sequence after the last fight. Continue a finished week to revisit the scene. You can hold a line, skip the scene or go straight to the credits from the results screen.
+In this single-player game set in Yokohama, the lessons you teach by day can change the combinations Ren throws in the final. Spend money on the gym or keep it for the rent. You can lose a fight and still finish the week. The last bout and the rent decide which of four endings you play.
+
+[Run the offline checks](#offline-checks) · [Build with Unreal](#development-build) · [Build the Windows player](Platforms/Windows/README.md#rebuild-from-the-project) · [Controls](#play)
 
 ## The harbor
 
-Walk from Tideway to the market, railway and waterfront. The map offers ten destinations. Every day a neighbor has a different offer. Take the small job for ¥6,000 or help them out to start the next fight with fifteen extra focus. The choice saves immediately. The four-gate run starts at Bay Lookout and ends outside Tideway. Completing it once a day adds eight stamina for that night. You can try again for a faster time. Neither activity costs a class.
+Press **Tab** or **Triangle** in the gym to go outside. Press it again to open the map. On day one, find **Night Noodles**. Mr. Oki has money left over from your tab. **Take the Refund** adds ¥6,000 to your cash. **Set Two More Places** buys two meals and gives you 15 extra focus for tonight's fight. The [choice](Source/Siraj/Shared/District.cpp) saves immediately.
 
-Press the map button in the gym to walk outside. Press it again to mark a route or choose assisted walking. A movement input returns control to you. During roadwork, follow the turns yourself. The map can stop the run. Turning hints off hides ordinary street prompts.
+The map has ten destinations and a different offer each day. Mark a route or use assisted walking. Move to take control again. For roadwork, choose **Run the Quay** at Bay Lookout and steer through four gates back to Tideway. Finish once a day for eight extra stamina that night. Run again to beat your time, or stop from the map. Neither activity costs a class. Turning hints off hides ordinary street prompts.
 
 ## Sunday
 
-Choose **Walk the Harbor** after the last scene. The shops and people you met during the week have something new to say. Visit Bay Lookout to run the course with Ren or take the long way home through the market. Your best Sunday time lasts until you return to the ending. Nothing you do here changes the result of the fight, the rent or your saved career.
+Choose **Walk the Harbor** after the last scene. The shops and people you met during the week have something new to say. Visit Bay Lookout to run the course with Ren or take the long way home through the market. Your best Sunday time lasts until you return to the ending. The [Sunday replay test](Tests/Sunday.cpp) checks that your saved career stays the same.
+
+To revisit the ending, choose **Last Chapter** from the title screen. Tap **J** or **Square** to hold a line. Use **Esc** or **Circle** to skip the scene, then choose **Credits** on the results screen.
 
 ## In the ring
 
-Exhibition opens on a three-round match. Each round lasts 75 seconds. Change **Rules** with left or right to pick a still partner or to have your opponent repeat a jab, cross, hook, kick or one-two. Practice has no time limit. Pause during a drill to review landed strikes, guards and slips. Change the pattern on the same screen to keep your counts. Restart the bout to reset them. Practice leaves your career alone.
+In **Exhibition**, move to **Rules** and press left or right to select **One-two**. Choose **Start**. Guard the jab and slip the cross. Pause to check landed strikes, guards and slips. Change **Practice** to **Repeat kick** to keep your counts. **Restart Bout** clears them. [Practice](Tests/Practice.cpp) has no timer and leaves your career alone.
 
-In a regular fight, guard to absorb a strike or time a slip to create an opening. Watch the amber focus meter. Drive needs at least 50 focus and 25 stamina. Training a student in the afternoon can change what Ren does on the final night.
+You can also pick a still partner or repeat a jab, cross or hook. Exhibition defaults to three rounds of 75 seconds. Watch the amber focus meter. [Drive](Source/Siraj/Shared/Bout.cpp) needs 50 focus and 25 stamina.
 
 ### Coming back to a match
 
-Switching apps during play or a cutscene puts you in Pause. If you were already in Settings, the guide or Pause, the same screen stays open. A native DualSense disconnect during play also pauses. Release any buttons you were holding, then press Cross or Enter on Resume. The trigger test uses simulated input. Motor strength still needs a physical controller check.
+Switching apps during play or a cutscene puts you in Pause. If you were already in Settings, the guide or Pause, the same screen stays open. A native DualSense disconnect during play also pauses. Release any buttons you were holding, then press Cross or Enter on **Resume**.
 
 ## Development build
 
-This source tree targets Unreal Engine 5.9 on Apple silicon and Windows x64. Production art, performance, input and packaging are still in development. No Steam login is required to play locally.
-
-Install Unreal with its platform tools and a compatible C++ toolchain on the target system. Use Python 3 from the directory containing OneMoreRound.uproject. Set UE_ROOT if Unreal is outside its default Epic Games folder.
+The [Unreal project](OneMoreRound.uproject) targets Unreal Engine 5.9 on Apple silicon and Windows x64. Install the engine with its platform tools and a compatible C++ toolchain. Set `UE_ROOT` if Unreal is outside its default Epic Games folder. Run these commands from the project root. On Windows, use the Python launcher if needed.
 
 ```sh
 python3 Tools/Build/unreal.py setup
 python3 Tools/Build/unreal.py play
 ```
 
-On Windows, use the Python launcher in place of python3 if needed. Setup builds the native project module and runs the Unreal material import. Allow time for shader compilation on first launch. The material inputs live in Tools/Art/Baked. Rebuilding the editor alone uses the editor command.
+[Setup](Tools/Build/unreal.py) builds the editor module and imports [baked materials](Tools/Art/Baked). Allow time for shader compilation. If you see `Missing or empty game files`, restore the listed tracked inputs and run `setup` again. The `editor` command alone skips the import. Local play needs no Steam login.
 
-Local MetaHuman assemblies, third-party engine files, shader caches, packaged builds and saves are excluded from version control. Characters use the shared mesh path when their separately assembled face assets are absent. A fresh checkout will therefore look different from a workstation with local MetaHuman assets installed.
+A fresh checkout uses the shared meshes when local MetaHuman assemblies are missing. Engine files, shader caches, packaged builds and saves stay outside version control. Production art, performance, input and packaging are still in development.
 
-For a workstation with compatible local assemblies, setup also prepares Daigo's portrait and training materials. The additional forearm meshes and his loose hair strands come from the project commandlets `RoundArmBake` and `RoundHairBake`. Use `-Preview` on an assembled copy before a bake and `-Verify` to reopen the generated assets afterward. The arm command takes the names of installed actors, for example `-Actors=Daigo+Ren`. The commandlets require matching meshes, UVs and groom bindings. They do not download or rig people. Run them only against the matching local assets.
+<details>
+<summary>Local character assets and packaging</summary>
 
-For a local Shipping build, run the package command on each target OS after setup. On Apple silicon this requests an arm64 build for local testing without automatic provisioning. Supply a new empty directory with the output option if a prior build already exists. Signing, hardware testing, distribution and Steam submission are separate steps. For the Direct3D 11 Windows companion, [build the player from source](Platforms/Windows/README.md#rebuild-from-the-project) or read the [input guide](Platforms/Windows/README.md#dualsense).
+With compatible assemblies, setup also prepares Daigo's portrait and training materials. The [RoundArmBake](Source/Siraj/Private/RoundArmBakeCommandlet.cpp) and [RoundHairBake](Source/Siraj/Private/RoundHairBakeCommandlet.cpp) commandlets add forearm meshes and loose hair strands. They need matching meshes, UVs and groom bindings. Use `-Preview` on an assembled copy before baking and `-Verify` to reopen generated assets afterward. The arm command accepts installed actors such as `-Actors=Daigo+Ren`.
+
+After setup, run `python3 Tools/Build/unreal.py package` on each target OS for a local Shipping build. If the output folder has files, pass `--output` with a new empty directory. On Apple silicon this requests arm64 without automatic provisioning. Signing, hardware tests, distribution and Steam submission are separate steps.
+
+</details>
 
 ## Offline checks
 
-On macOS, run all twelve checks with Python 3.9 or newer, clang++ with C++20 support, ffmpeg with libx264 and ffprobe.
+On macOS with Python 3.9 or newer and a C++20 compiler, start with [save recovery](Tests/SavePolicy.cpp). The [runner](Tools/Build/check.py) uses a temporary directory and defaults to `clang++`. You can point `CXX` at another compiler. No Unreal installation or player save is required.
 
 ```sh
-python3 Tools/Build/check.py
+python3 Tools/Build/check.py SavePolicy
 ```
 
-This builds the gameplay code and runs the save recovery, harbor audio, opening audio, scene, route, street traffic, season, Sunday, practice drill, interruption and recording tests in a fresh temporary directory. To inspect the four endings, add `-f EndingFixtures` with a new directory name. The runner exports synthetic journals and their checksums. It never needs a player's save folder. The day and tournament replays exercise simulated input. The packaged game and physical controller require separate checks.
+Expect `Passed SavePolicy`. The test simulates an interrupted write, reloads a valid checkpoint and checks that a stale writer cannot replace newer progress.
+
+For all twelve suites, install ffmpeg with libx264 and ffprobe, then run `python3 Tools/Build/check.py`. To keep the [season replay](Tests/Season.cpp) saves, use a new directory name with `-f`.
+
+```sh
+python3 Tools/Build/check.py -f EndingFixtures
+(cd EndingFixtures && shasum -a 256 -c SHA256SUMS)
+```
+
+Expect four `OK` lines, one per ending. If the directory already exists, choose a new name in both commands. The suites cover audio, poses, scenes, harbor routes and traffic, Sunday, practice, interruptions and recording. Input is simulated. A packaged build and the strength of the adaptive triggers need separate hardware checks.
 
 ## Play
 
 | Action | Keyboard | DualSense |
-| --- | --- | --- |
+| - | - | - |
 | Move | W A S D | Left stick |
 | Confirm or interact | Enter or E | Cross |
 | Explore harbor or open map | Tab | Triangle |
@@ -71,6 +87,4 @@ This builds the gameplay code and runs the save recovery, harbor audio, opening 
 | Back | Esc | Circle |
 | Controls | H | Create |
 
-Practice with any opponent from Exhibition. Adaptive resistance is optional and depends on the connected controller and platform.
-
-See [credits](CREDITS.md) for the motion, font, material and runtime sources.
+Adaptive resistance is optional and depends on your controller and platform. See the [Windows input guide](Platforms/Windows/README.md#dualsense) for the Direct3D 11 companion and [credits](CREDITS.md) for motion, fonts, materials and runtime sources.
