@@ -41,7 +41,7 @@ Local MetaHuman assemblies, third-party engine files, shader caches, packaged bu
 
 For a workstation with compatible local assemblies, setup also prepares Daigo's portrait and training materials. The additional forearm meshes and his loose hair strands come from the project commandlets `RoundArmBake` and `RoundHairBake`. Use `-Preview` on an assembled copy before a bake and `-Verify` to reopen the generated assets afterward. The arm command takes the names of installed actors, for example `-Actors=Daigo+Ren`. The commandlets require matching meshes, UVs and groom bindings. They do not download or rig people. Run them only against the matching local assets.
 
-For a local Shipping build, run the package command on each target OS after setup. On Apple silicon this requests an arm64 build for local testing without automatic provisioning. Supply a new empty directory with the output option if a prior build already exists. Signing, hardware testing, distribution and Steam submission are separate steps. The Direct3D 11 Windows companion has its own [build and input notes](Platforms/Windows/README.md).
+For a local Shipping build, run the package command on each target OS after setup. On Apple silicon this requests an arm64 build for local testing without automatic provisioning. Supply a new empty directory with the output option if a prior build already exists. Signing, hardware testing, distribution and Steam submission are separate steps. For the Direct3D 11 Windows companion, [build the player from source](Platforms/Windows/README.md#rebuild-from-the-project) or read the [input guide](Platforms/Windows/README.md#dualsense).
 
 ## Offline checks
 
