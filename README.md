@@ -26,7 +26,7 @@ Switching apps during play or a cutscene puts you in Pause. If you were already 
 
 ## Development build
 
-This private source tree targets Unreal Engine 5.9 on Apple silicon and Windows x64. Production art, performance, input and packaging are still in development. No Steam login is required to play locally.
+This source tree targets Unreal Engine 5.9 on Apple silicon and Windows x64. Production art, performance, input and packaging are still in development. No Steam login is required to play locally.
 
 Install Unreal with its platform tools and a compatible C++ toolchain on the target system. Use Python 3 from the directory containing OneMoreRound.uproject. Set UE_ROOT if Unreal is outside its default Epic Games folder.
 
