@@ -9,7 +9,6 @@ from Acclaim import read, unit, norm, turn
 from pathlib import Path
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
-from scipy.spatial.transform import Rotation
 from functools import lru_cache
 import struct, sys, zlib
 
@@ -172,8 +171,8 @@ def bake(path,idx,clip,start,hit,end,impact,weight,pivot):
             elbow,wrist=fix_chain(root,elbow,wrist,.307,.274,-Z+X*s*.38)
         arms.append([root,elbow,wrist,wrist+direction*.097])
     joints=[hip,chest,neck,eyes,eyes+look*.151,top]+hips
-    joints+=list(x for pair in zip(*legs) for x in pair)
-    joints+=list(x for pair in zip(*arms) for x in pair)
+    joints+=[limb[i] for i in range(3) for limb in legs]
+    joints+=[limb[i] for i in range(4) for limb in arms]
     sample=stack(joints)
     assert sample.shape==(len(ids),22,3)
     if walk:

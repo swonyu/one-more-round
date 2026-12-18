@@ -213,7 +213,7 @@ def handles():
     for side in (-1, 1):
         # A section flattened across the handle catches a broad highlight.
         # Width varies along the scroll, from the lower shoe to the thumb rest.
-        def sweep(path, facets=12, round_over=()):
+        def sweep(path, facets=12, round_over=(), *, side=side):
             # Only subdivide the silhouette of the thumb rest.
             knots = [Vector(p) for p in path]
             path = []
@@ -262,7 +262,7 @@ def stroke(part, centre, axis, path, width, paint, cap_height=None):
     """An inlaid strip on a die face with mitred joins and optional loop."""
     closed = path[-1] == path[0]
     pts = [Vector(p) for p in (path[:-1] if closed else path)]
-    edges = [(b - a).normalized() for a, b in zip(pts, pts[1:] + pts[:1])]
+    edges = [(b - a).normalized() for a, b in zip(pts, pts[1:] + pts[:1], strict=True)]
     rows = []
     for i, pos in enumerate(pts):
         a = edges[i - 1] if closed or i else edges[0]
@@ -276,7 +276,7 @@ def stroke(part, centre, axis, path, width, paint, cap_height=None):
         rows.append(part.row(Vector(centre) + axis @ p.to_3d() for p in pair))
     if closed:
         rows.append(rows[0])
-    for a, b in zip(rows, rows[1:]):
+    for a, b in zip(rows, rows[1:], strict=False):
         part.face((a[0], b[0], b[1], a[1]), paint)
 
 
@@ -346,7 +346,7 @@ def nameplate():
                  for c in text]
         scale = width / (sum(spans) + 3.4 * (len(text) - 1))
         x = -width * .5
-        for c, span in zip(text, spans):
+        for c, span in zip(text, spans, strict=True):
             for line in DIES.get(c, []):
                 path = [(u * scale, v * .1 * h) for u, v in line]
                 stroke(p, at(x, z, 7.6), face, path, weight, black, h)
@@ -369,7 +369,7 @@ def nameplate():
     for side in (-1, 1):
         matrix = face @ Matrix.Rotation(side * .29, 3, 'Z')
         mid = at(side * 36, 163 - side * 4, .3)
-        def offset(x, z, depth):
+        def offset(x, z, depth, *, mid=mid, matrix=matrix, side=side):
             return mid + matrix @ Vector((x * side, z, depth))
         p.case([(53, 56, 13, -1, shade), (57, 58, 15, 5, gold),
                 (52, 55, 14, 9, edge), (37, 44, 9, 13, gold)], mid, matrix)
@@ -409,7 +409,7 @@ def ribbons():
                     pleat = 3.4 * sin(8 * u + t * 5) * (1 - t * .52)
                     ring.append((x + w * u * cos(roll), y + w * u * sin(roll) + pleat, z))
                 rows.append(p.row(ring))
-            for a, b in zip(rows, rows[1:]):
+            for a, b in zip(rows, rows[1:], strict=False):
                 for i, paint in enumerate(palette):
                     p.face((a[i], b[i], b[i + 1], a[i + 1]), paint)
 

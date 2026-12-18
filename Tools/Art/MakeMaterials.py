@@ -62,7 +62,7 @@ def material(name,skin):
         pins.append(param)
     outputs=[]
     links={'GlossValue':('ROUGHNESS',1),'MetalValue':('METALLIC',1),'TangentDetail':('NORMAL',3),'Occluded':('AMBIENT_OCCLUSION',1),'Emission':('EMISSIVE_COLOR',3),'Tissue':('SUBSURFACE_COLOR',3)}
-    for key,(which,size) in links.items():
+    for key,(_,size) in links.items():
         slot=u.CustomOutput()
         slot.set_editor_property('output_name',key)
         slot.set_editor_property('output_type',getattr(u.CustomMaterialOutputType,'CMOT_FLOAT'+str(size)))
@@ -71,7 +71,7 @@ def material(name,skin):
     info('Input list '+str(lib.get_material_expression_input_names(shader)))
     info('Output list '+str(lib.get_material_expression_output_names(shader)))
     for k,v in data.items():wire(v,shader,k)
-    for key,(which,size) in {'':('BASE_COLOR',3),**links}.items():
+    for key,(which,_) in {'':('BASE_COLOR',3),**links}.items():
         if key=='Tissue' and not skin:continue
         if not lib.connect_material_property(shader,key,getattr(u.MaterialProperty,'MP_'+which)):raise RuntimeError('Cannot route '+key+' to '+which)
     lib.recompile_material(mat)

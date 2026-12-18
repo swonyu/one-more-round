@@ -60,7 +60,7 @@ def test():
         assert len(data) >= 96000
         for ch, hz in enumerate((480, 960)):
             mono = data[ch:96000:2]
-            crossings = sum(1 for a, b in zip(mono,mono[1:]) if a <= 0 < b)
+            crossings = sum(1 for i in range(1,len(mono)) if mono[i-1] <= 0 < mono[i])
             assert abs(crossings-hz) < 4, crossings
         print('Checked channel order, block boundaries, frame order and rejected incomplete streams')
 
